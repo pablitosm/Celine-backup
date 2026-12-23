@@ -148,7 +148,7 @@ Type `/backup web` and open the link. There is nothing to install or sign up for
 
 ### With your own Celine
 
-If you run [Celine](https://github.com/pablitosm/Celine) yourself, the backups are also in its panel. They are two
+If you run [Celine](https://celine.hinata.es) yourself, the backups are also in its panel. They are two
 separate mods, and each works without the other. Celine-backup connects by itself with the file that Celine already
 uses, `config/celine-panel.json`:
 
