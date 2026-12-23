@@ -1,7 +1,8 @@
 <p align="center"><img src="docs/banner.png" alt="Celine-backup. Go back to the world you had"></p>
 
 <p align="center">
-<a href="#install"><b>Install</b></a> ·
+<a href="https://github.com/pablitosm/Celine-backup/releases/latest"><b>Download</b></a> ·
+<a href="#install">Install</a> ·
 <a href="#commands">Commands</a> ·
 <a href="#settings">Settings</a> ·
 <a href="#going-back">Going back</a> ·
@@ -26,10 +27,9 @@ servers. It works while people play, and going back to a backup is a single comm
 
 ## Install
 
-You need a Fabric server for Minecraft 26.4.1 and Java 25. You do not need Fabric API. There is no download yet:
-[build it](#build-it) first.
+You need a Fabric server for Minecraft 26.4.1 and Java 25. You do not need Fabric API.
 
-1. Put `celine-backup-0.1.2.jar` in the `mods` folder and restart the server.
+1. [Download the mod](https://github.com/pablitosm/Celine-backup/releases/latest), put it in the `mods` folder and restart the server.
 2. Choose where to keep the backups, better on another disk:
 
    ```
@@ -157,4 +157,4 @@ and put its code in `Words.java`: the build tells you if a text is missing.
 
 ---
 
-<sub>Fonts Departure Mono and Hanken Grotesk (OFL). Celine-backup is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.</sub>
+<sub>[MIT License](LICENSE). Fonts Departure Mono and Hanken Grotesk (OFL). Celine-backup is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.</sub>
