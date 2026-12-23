@@ -32,7 +32,7 @@ final class CopiesTest {
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("celine-backup-test");
         try {
-            again(); names(); limits(); settings(dir); copies(dir); damaged(dir); swaps(dir); busy(dir);
+            again(); names(); limits(); settings(dir); copies(dir); damaged(dir); swaps(dir); busy(dir); folders(dir);
         } finally {
             Copies.deleteFolder(dir);
         }
@@ -85,7 +85,7 @@ final class CopiesTest {
         s.keep = 4;
         s.save(file);
         is("30 4", Settings.read(file).intervalMinutes + " " + Settings.read(file).keep, "saved");
-        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"keep\": \"many\"}")) {
+        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"minFreeGB\": -1}", "{\"exclude\": [\"../x\"]}", "{\"exclude\": [\"C:/x\"]}", "{\"exclude\": [\"/x\"]}", "{\"exclude\": [\"level.dat\"]}", "{\"exclude\": [\"\"]}", "{\"keep\": \"many\"}")) {
             put(file, bad);
             fails(() -> Settings.read(file), "settings " + bad);
         }
@@ -107,10 +107,10 @@ final class CopiesTest {
         byte[] big = new byte[3_000_000];
         new Random(1).nextBytes(big);
         Files.write(world.resolve("dimensions/minecraft/overworld/region/r.1.0.mca"), big);
-        Copies.make(world, List.of(NETHER), "test", zip, 1, (a, b) -> {});
+        Copies.make(world, List.of(NETHER), "test", zip, 1, 0, (a, b) -> {});
         is(1, Copies.list(folder).size(), "in the list");
         Path out = dir.resolve("copies/out");
-        is(List.of(NETHER), Copies.open(zip, out, (a, b) -> {}).skipped(), "it says what is missing");
+        is(List.of(NETHER), Copies.open(zip, out, 0, (a, b) -> {}).skipped(), "it says what is missing");
         is("one ", get(out.resolve("players/data/a.dat")), "the players");
         is("one the_end", get(out.resolve("dimensions/minecraft/the_end/region/r.0.0.mca")), "a dimension");
         is("nothing", get(out.resolve(NETHER + "/region/r.0.0.mca")), "the one left out");
@@ -118,19 +118,19 @@ final class CopiesTest {
         is("nothing", get(out.resolve("session.lock")), "the lock");
         is(true, java.util.Arrays.equals(big, Files.readAllBytes(out.resolve("dimensions/minecraft/overworld/region/r.1.0.mca"))), "a big file");
         Path other = folder.resolve("2026-01-01_000000_auto.zip");
-        fails(() -> Copies.make(world, List.of(), "test", other, 1, (a, b) -> { if (a > 0) throw new CancellationException(); }), "cancelled");
+        fails(() -> Copies.make(world, List.of(), "test", other, 1, 0, (a, b) -> { if (a > 0) throw new CancellationException(); }), "cancelled");
         try (var left = Files.list(folder)) { is(1L, left.count(), "a cancelled copy leaves nothing"); }
-        fails(() -> Copies.make(dir, List.of(), "test", other, 1, (a, b) -> {}), "a folder that is not a world");
+        fails(() -> Copies.make(dir, List.of(), "test", other, 1, 0, (a, b) -> {}), "a folder that is not a world");
     }
 
     private static void damaged(Path dir) throws Exception {
         Path world = world(dir.resolve("damaged/world"), "a long text to damage "), zip = dir.resolve("damaged/2026-01-01_000000_auto.zip");
-        Copies.make(world, List.of(), "test", zip, 0, (a, b) -> {});
+        Copies.make(world, List.of(), "test", zip, 0, 0, (a, b) -> {});
         byte[] all = Files.readAllBytes(zip);
         int at = new String(all, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("a long text to damage");
         all[at] ^= 1;
         Files.write(zip, all);
-        fails(() -> Copies.open(zip, dir.resolve("damaged/out"), (a, b) -> {}), "a damaged file");
+        fails(() -> Copies.open(zip, dir.resolve("damaged/out"), 0, (a, b) -> {}), "a damaged file");
         Path evil = dir.resolve("damaged/2026-01-02_000000_auto.zip");
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(evil))) {
             for (String[] e : new String[][] {{"celine-backup.json", "{\"format\":1,\"skipped\":[]}"}, {"world/level.dat", "x"}, {"world/../../escaped", "x"}}) {
@@ -139,8 +139,33 @@ final class CopiesTest {
                 out.closeEntry();
             }
         }
-        fails(() -> Copies.open(evil, dir.resolve("damaged/out2"), (a, b) -> {}), "a file outside");
+        fails(() -> Copies.open(evil, dir.resolve("damaged/out2"), 0, (a, b) -> {}), "a file outside");
         is("nothing", get(dir.resolve("escaped")) + get(dir.resolve("damaged/escaped")).replace("nothing", ""), "nothing is written outside");
+    }
+
+    private static void folders(Path dir) throws Exception {
+        Path mine = Files.createDirectories(dir.resolve("folders/mine")), other = Files.createDirectories(dir.resolve("folders/other")), zips = dir.resolve("folders/zips");
+        Copies.tryOut(zips);
+        is(true, Copies.claim(zips, other) == null && Copies.claim(zips, other) == null, "the first server keeps the folder");
+        is(other.toString(), Copies.claim(zips, mine), "another one cannot use it");
+        Files.delete(other);
+        is(true, Copies.claim(zips, mine) == null, "unless the first is gone");
+        put(zips.resolve("2026-01-01_000000_auto.zip.part"), "x");
+        put(zips.resolve("holidays.zip.part"), "x");
+        Copies.clean(zips);
+        is("nothing x", get(zips.resolve("2026-01-01_000000_auto.zip.part")) + " " + get(zips.resolve("holidays.zip.part")), "only our halves are deleted");
+        put(dir.resolve("folders/file"), "x");
+        fails(() -> Copies.tryOut(dir.resolve("folders/file")), "a file is not a folder");
+        Path world = world(dir.resolve("folders/world"), "x"), zip = dir.resolve("folders/2026-01-01_000000_auto.zip"), out = dir.resolve("folders/out");
+        put(world.resolve("data/map/tile.png"), "x");
+        put(world.resolve("data/big.sqlite"), "x");
+        put(world.resolve("data/big.sqlite2"), "x");
+        Settings s = new Settings();
+        s.exclude = List.of("data\\map\\", "data/big.sqlite");
+        Copies.make(world, s.excluded(), "test", zip, 1, 0, (a, b) -> {});
+        Copies.open(zip, out, 0, (a, b) -> {});
+        is("nothing nothing x", get(out.resolve("data/map/tile.png")) + " " + get(out.resolve("data/big.sqlite")) + " " + get(out.resolve("data/big.sqlite2")), "what is excluded");
+        fails(() -> Copies.make(world, List.of(), "test", dir.resolve("folders/2026-01-02_000000_auto.zip"), 1, Long.MAX_VALUE / 2, (a, b) -> {}), "without enough free space");
     }
 
     /** Leaves the swap cut at each step, as after a power cut, and finishes it. */
@@ -194,8 +219,8 @@ final class CopiesTest {
         try {
             for (int i = 0; i < 20; i++) {
                 Path zip = dir.resolve("busy/zips/2026-01-01_0000" + (10 + i) + "_auto.zip"), out = dir.resolve("busy/out" + i);
-                Copies.make(world, List.of(), "test", zip, 1, (a, b) -> {});
-                Copies.open(zip, out, (a, b) -> {});
+                Copies.make(world, List.of(), "test", zip, 1, 0, (a, b) -> {});
+                Copies.open(zip, out, 0, (a, b) -> {});
                 byte[] got = Files.readAllBytes(out.resolve("dimensions/minecraft/overworld/region/r.0.0.mca"));
                 int at = (got[2] & 255) << 8 | got[3] & 255;
                 boolean whole = true;

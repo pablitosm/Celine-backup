@@ -40,13 +40,13 @@ import java.util.zip.ZipOutputStream;
 final class Copies {
     /** at: when it was made. note: what somebody wrote about it, or null. */
     record Copy(String name, long at, long size, boolean auto, String note) {}
-    /** Goes inside each zip. skipped: folders of the world that were left out, with /. */
+    /** Goes inside each zip. skipped: files and folders of the world that were left out, with /. */
     record About(int format, String version, List<String> skipped) {}
     /** Hears how many bytes are done. Throws CancellationException to stop. */
     interface Progress { void at(long done, long total); }
 
     static final long GB = 1L << 30;
-    private static final String ABOUT = "celine-backup.json", INSIDE = "world/";
+    private static final String ABOUT = "celine-backup.json", INSIDE = "world/", OWNER = ".celine-backup";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss");
     private static final Pattern NAME = Pattern.compile("(\\d{4}-\\d\\d-\\d\\d_\\d{6})_(auto|manual)(?:_([\\p{L}\\p{N}-]{1,40}))?\\.zip");
     private static final int HEADER = 8192, BLOCK = 1 << 16, TRIES = 50;
@@ -114,7 +114,7 @@ final class Copies {
     }
 
     /** Copies a world to a zip that only takes its name when it is whole. */
-    static void make(Path world, List<String> skipped, String version, Path zip, int compression, Progress progress) throws IOException {
+    static void make(Path world, List<String> skipped, String version, Path zip, int compression, long spare, Progress progress) throws IOException {
         List<Item> items = new ArrayList<>();
         Files.walkFileTree(world, new SimpleFileVisitor<>() {
             private String name(Path p) { return world.relativize(p).toString().replace('\\', '/'); }
@@ -122,7 +122,7 @@ final class Copies {
                 return !dir.equals(world) && under(name(dir), skipped) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult visitFile(Path file, BasicFileAttributes a) {
-                if (a.isRegularFile() && !name(file).equals("session.lock")) items.add(new Item(file, name(file), a.size()));
+                if (a.isRegularFile() && !name(file).equals("session.lock") && !under(name(file), skipped)) items.add(new Item(file, name(file), a.size()));
                 return FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
@@ -133,7 +133,7 @@ final class Copies {
         if (items.stream().noneMatch(i -> i.name().equals("level.dat"))) throw new IOException("there is no level.dat in " + world);
         long total = items.stream().mapToLong(Item::size).sum(), done = 0;
         Files.createDirectories(zip.getParent());
-        room(zip.getParent(), total);
+        room(zip.getParent(), total, spare);
         if (Files.exists(zip)) throw new IOException(zip.getFileName() + " already exists");
         Path draft = zip.resolveSibling(zip.getFileName() + ".part");
         try {
@@ -154,7 +154,7 @@ final class Copies {
                 file.force(true);
             }
             try (ZipFile made = new ZipFile(draft.toFile())) {
-                if (made.size() != entries) throw new IOException("the copy has " + made.size() + " files instead of " + entries);
+                if (made.size() != entries) throw new IOException("the backup has " + made.size() + " files instead of " + entries);
             }
             Files.move(draft, zip);
         } finally {
@@ -226,9 +226,9 @@ final class Copies {
         }
     }
 
-    private static void room(Path folder, long needed) throws IOException {
+    private static void room(Path folder, long needed, long spare) throws IOException {
         long free = Files.getFileStore(folder).getUsableSpace();
-        if (free < needed + GB) throw new IOException("not enough space in " + folder + ": it needs " + size(needed + GB) + " and there are " + size(free));
+        if (free < needed + spare) throw new IOException("not enough space in " + folder + ": it may need " + size(needed) + ", leaving " + size(spare) + " free, and there are " + size(free));
     }
 
     static String size(long bytes) {
@@ -236,22 +236,22 @@ final class Copies {
     }
 
     /** Opens a copy in a new folder, checking every file. */
-    static About open(Path zip, Path folder, Progress progress) throws IOException {
+    static About open(Path zip, Path folder, long spare, Progress progress) throws IOException {
         try (ZipFile in = new ZipFile(zip.toFile())) {
             ZipEntry about = in.getEntry(ABOUT);
-            if (about == null || in.getEntry(INSIDE + "level.dat") == null) throw new IOException(zip.getFileName() + " is not a copy of a world");
+            if (about == null || in.getEntry(INSIDE + "level.dat") == null) throw new IOException(zip.getFileName() + " is not a backup of a world");
             About said;
             try (InputStream text = in.getInputStream(about)) {
                 said = GSON.fromJson(new String(text.readAllBytes(), StandardCharsets.UTF_8), About.class);
             } catch (RuntimeException e) {
                 throw new IOException(ABOUT + " is damaged", e);
             }
-            if (said == null || said.format() != 1 || said.skipped() == null) throw new IOException("the copy is from a newer version of Celine-backup");
+            if (said == null || said.format() != 1 || said.skipped() == null) throw new IOException("the backup is from a newer version of Celine-backup");
             for (String skipped : said.skipped()) inside(folder, skipped);
             List<? extends ZipEntry> entries = in.stream().filter(e -> !e.isDirectory() && e.getName().startsWith(INSIDE)).toList();
             long total = entries.stream().mapToLong(ZipEntry::getSize).sum(), done = 0;
             Files.createDirectories(folder);
-            room(folder, total);
+            room(folder, total, spare);
             for (ZipEntry entry : entries) {
                 Path to = inside(folder, entry.getName().substring(INSIDE.length()));
                 Files.createDirectories(to.getParent());
@@ -269,8 +269,42 @@ final class Copies {
 
     private static Path inside(Path folder, String name) throws IOException {
         Path to = folder.resolve(name).normalize();
-        if (!to.startsWith(folder.normalize()) || to.equals(folder.normalize())) throw new IOException("the copy has a file outside of the world: " + name);
+        if (!to.startsWith(folder.normalize()) || to.equals(folder.normalize())) throw new IOException("the backup has a file outside of the world: " + name);
         return to;
+    }
+
+    /**
+     * Writes in the folder whose it is, because two servers in the same one would delete each other's copies.
+     * Returns the other server, if it is of another that still exists.
+     */
+    static String claim(Path folder, Path server) throws IOException {
+        if (!Files.isDirectory(folder)) return null;
+        Path mark = folder.resolve(OWNER);
+        String of = Files.exists(mark) ? Files.readString(mark).strip() : "";
+        if (of.equals(server.toString())) return null;
+        try {
+            // One that was moved finds its old place empty.
+            if (!of.isEmpty() && Files.isDirectory(Path.of(of))) return of;
+        } catch (java.nio.file.InvalidPathException ignored) {} // from another system
+        Files.writeString(mark, server.toString());
+        return null;
+    }
+
+    /** Checks that copies can be kept there. */
+    static void tryOut(Path folder) throws IOException {
+        Files.createDirectories(folder);
+        Files.delete(Files.createTempFile(folder, "celine-backup", ".try"));
+    }
+
+    /** What was left by a server that was cut in the middle of a copy. */
+    static void clean(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) return;
+        try (Stream<Path> files = Files.list(folder)) {
+            for (Path file : (Iterable<Path>) files::iterator) {
+                String name = file.getFileName().toString();
+                if (name.endsWith(".part") && parse(name.substring(0, name.length() - 5), 0) != null) Files.deleteIfExists(file);
+            }
+        }
     }
 
     static void deleteFolder(Path folder) throws IOException {

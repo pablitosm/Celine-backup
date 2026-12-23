@@ -18,6 +18,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -25,7 +26,9 @@ import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 /** /backup, for administrators. What can lose something asks for the highest level. */
 public final class BackupCommand {
@@ -46,7 +49,7 @@ public final class BackupCommand {
             })))
             .then(owners("restore").then(copy().executes(c -> {
                 String wrong = CelineBackup.restore(StringArgument.getString(c, "copy"), c.getSource());
-                return wrong == null ? say(c, "Opening the copy. The server will " + (CelineBackup.again() ? "restart" : "close") + " when it is ready") : wrong(c, wrong);
+                return wrong == null ? say(c, "Opening the backup. The server will " + (CelineBackup.again() ? "restart" : "close") + " when it is ready") : wrong(c, wrong);
             })))
             .then(owners("reload").executes(c -> {
                 String wrong = CelineBackup.reload();
@@ -58,6 +61,11 @@ public final class BackupCommand {
                 .then(number("keep", Settings.MOST, (s, n) -> s.keep = n))
                 .then(number("days", Settings.MOST, (s, n) -> s.maxDays = n))
                 .then(number("gb", Settings.MOST, (s, n) -> s.maxGB = n))
+                .then(number("minfree", Settings.MOST, (s, n) -> s.minFreeGB = n))
+                .then(literal("folder").then(argument("path", StringArgument.greedyString()).executes(c -> {
+                    CelineBackup.moveTo(StringArgument.getString(c, "path"), c.getSource());
+                    return 1;
+                })))
                 .then(literal("onlyifplayed").then(argument("yes", BooleanArgument.bool()).executes(c -> {
                     boolean yes = BooleanArgument.getBool(c, "yes");
                     return change(c, s -> s.onlyIfPlayed = yes);
@@ -107,22 +115,22 @@ public final class BackupCommand {
     }
 
     private static int start(CommandContext<CommandSourceStack> c, String note) {
-        return CelineBackup.start(false, note, c.getSource()) ? say(c, "Copying the world") : wrong(c, "Something else is going on. See /backup");
+        return CelineBackup.start(false, note, c.getSource()) ? say(c, "Backing up the world") : wrong(c, "Something else is going on. See /backup");
     }
 
     private static String describe() {
         Settings s = CelineBackup.settings();
-        String limits = String.join(", ", Stream.of(s.keep > 0 ? s.keep + " copies" : "", s.maxDays > 0 ? s.maxDays + " days" : "", s.maxGB > 0 ? s.maxGB + " GB" : "").filter(t -> !t.isEmpty()).toList());
+        String limits = String.join(", ", Stream.of(s.keep > 0 ? s.keep + " backups" : "", s.maxDays > 0 ? s.maxDays + " days" : "", s.maxGB > 0 ? s.maxGB + " GB" : "").filter(t -> !t.isEmpty()).toList());
         List<String> out = CelineBackup.dimensions().stream().filter(d -> !s.copies(d)).toList();
-        return (s.intervalMinutes == 0 ? "No automatic copies" : "A copy every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""))
-            + ". Automatic ones kept: " + (limits.isEmpty() ? "all" : limits) + ". Left out: " + (out.isEmpty() ? "nothing" : String.join(", ", out)) + ".";
+        return (s.intervalMinutes == 0 ? "No automatic backups" : "A backup every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""))
+            + ". Automatic ones kept: " + (limits.isEmpty() ? "all" : limits) + ". Left out: " + (out.isEmpty() ? "nothing" : String.join(", ", out)) + ". They are in " + CelineBackup.folder() + ".";
     }
 
     private static int status(CommandContext<CommandSourceStack> c) {
         CelineBackup.Work w = CelineBackup.work();
         StringBuilder text = new StringBuilder(describe());
         if (w != null) text.append('\n').append(switch (w.kind()) {
-            case "copying" -> "Copying the world: " + part(w);
+            case "copying" -> "Backing up the world: " + part(w);
             case "opening" -> "Opening " + w.name() + ": " + part(w);
             default -> "About to " + (CelineBackup.again() ? "restart" : "close") + " to go back to " + w.name() + ". To stop it, /backup cancel";
         });
@@ -135,10 +143,20 @@ public final class BackupCommand {
 
     private static int list(CommandContext<CommandSourceStack> c) {
         List<Copies.Copy> all = CelineBackup.list();
-        if (all.isEmpty()) return say(c, "There are no copies yet");
-        StringBuilder out = new StringBuilder("Copies: " + all.size() + ", " + Copies.size(all.stream().mapToLong(Copies.Copy::size).sum()));
-        all.stream().limit(SHOWN).forEach(x -> out.append('\n').append(x.name()).append("  ").append(Copies.size(x.size())));
-        if (all.size() > SHOWN) out.append("\nand ").append(all.size() - SHOWN).append(" older");
-        return say(c, out.toString());
+        if (all.isEmpty()) return say(c, "There are no backups yet");
+        // A click only writes the command: it still has to be sent.
+        boolean chat = c.getSource().getEntity() != null;
+        MutableComponent out = Component.literal("Backups: " + all.size() + ", " + Copies.size(all.stream().mapToLong(Copies.Copy::size).sum()));
+        all.stream().limit(SHOWN).forEach(x -> {
+            out.append("\n" + x.name() + "  " + Copies.size(x.size()));
+            if (chat) out.append(button(" [Restore]", "/backup restore " + x.name(), ChatFormatting.GREEN)).append(button(" [Delete]", "/backup delete " + x.name(), ChatFormatting.RED));
+        });
+        if (all.size() > SHOWN) out.append("\nand " + (all.size() - SHOWN) + " older");
+        c.getSource().sendSuccess(() -> out, false);
+        return 1;
+    }
+
+    private static Component button(String text, String command, ChatFormatting color) {
+        return Component.literal(text).withStyle(s -> s.withColor(color).withClickEvent(new ClickEvent.SuggestCommand(command)));
     }
 }

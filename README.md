@@ -1,89 +1,155 @@
-# Celine-backup
+<p align="center"><img src="docs/banner.png" alt="Celine-backup. Go back to the world you had"></p>
 
-Mod de Fabric para servidores (Minecraft 26.4.1, Java 25) que hace copias del mundo, solo y cuando se lo pides,
-y permite volver a ellas. Es un mod aparte de [Celine](https://celine.hinata.es) y no lo necesita. Si usas la web de Celine,
-las copias se manejan desde allí.
+<p align="center">
+<a href="#install"><b>Install</b></a> ·
+<a href="#commands">Commands</a> ·
+<a href="#settings">Settings</a> ·
+<a href="#going-back">Going back</a> ·
+<a href="#from-the-web">From the web</a> ·
+<a href="#build-it">Build it</a>
+</p>
 
-## Instalar
+**Backups of your Minecraft world, by themselves and whenever you ask.** Celine-backup is a Fabric mod for
+servers. It works while people play, and going back to a backup is a single command. Your players install nothing.
 
-Copia `celine-backup-0.1.0.jar` en la carpeta `mods` del servidor y reinícialo. No necesita Fabric API y los
-jugadores no instalan nada. Desde ese momento hace una copia cada hora si alguien ha jugado, y guarda las 10 últimas.
+> **Making a backup never stops the server.** Only going back to one restarts it.
 
-## Verlo en la web de Celine
+## What it does
 
-El mod se conecta él solo a la web, con el mismo archivo que usa el mod Celine: `config/celine-panel.json`.
-Si ya lo tienes, no hay que hacer nada más. Si no, créalo:
+- **Backs up by itself**, every hour or as often as you like, and skips it when nobody has played.
+- **Keeps them where you choose**: another folder, another disk.
+- **Cleans up after itself**: you decide how many stay, for how many days, or how much room they take.
+- **Copies what you want**: leave out a dimension, or the files another mod can make again.
+- **Checks every file** when going back, and never shows a backup that was cut halfway as a good one.
+- **Never throws your world away**: when you go back, the one you had stays next to it.
 
-    {"address": "127.0.0.1:8092", "key": "<lo que hay en server.key, en la carpeta de datos de Celine>"}
+## Install
 
-Cada mod tiene su conexión, así que funciona con el mod Celine o sin él. Con una web anterior a esta función, las
-copias se hacen igual, pero no se ven allí. Desde esa conexión solo se puede usar `/backup`.
+You need a Fabric server for Minecraft 26.4.1 and Java 25. You do not need Fabric API. There is no download yet:
+[build it](#build-it) first.
 
-## Comandos (administradores y consola)
+1. Put `celine-backup-0.1.1.jar` in the `mods` folder and restart the server.
+2. Choose where to keep the backups, better on another disk:
 
-| Comando | Qué hace |
+   ```
+   /backup set folder E:/backups
+   ```
+
+That is all. It makes a backup every hour if somebody has played, and keeps the last 10.
+
+Each backup is a zip with the whole world, so with those settings you need room for about 10 worlds. If there is
+not enough, it makes no backup and says so in `/backup`.
+
+## Commands
+
+For operators and the console.
+
+| | |
 |---|---|
-| `/backup` | Cómo está todo: qué hace ahora, cuándo toca la próxima y si algo ha fallado |
-| `/backup start [nota]` | Hace una copia ahora. La nota queda en el nombre |
-| `/backup list` | Las copias que hay |
-| `/backup cancel` | Para la copia, o la vuelta a una copia mientras el servidor no se haya cerrado |
-| `/backup delete <copia>` | Borra una copia * |
-| `/backup restore <copia>` | Vuelve a una copia * |
-| `/backup set interval <minutos>` | Cada cuánto se copia. 0: solo cuando se pide * |
-| `/backup set keep <n>`, `days <n>`, `gb <n>` | Cuántas copias automáticas se guardan, de cuántos días y cuánto ocupan. 0: sin límite * |
-| `/backup set onlyifplayed <true o false>` | Si se salta la copia cuando nadie ha jugado * |
-| `/backup set dimension <true o false> <dimensión>` | Si se copia una dimensión * |
-| `/backup reload` | Vuelve a leer el archivo de configuración * |
+| `/backup` | What it is doing, when the next one is and what went wrong |
+| `/backup start [note]` | Make a backup now. The note goes in its name |
+| `/backup list` | The backups. In the chat, each one has its buttons |
+| `/backup cancel` | Stop the backup, or stop going back while the server is still open |
 
-Los que llevan * solo los puede usar quien tiene el nivel máximo.
+These need the highest operator level (4):
 
-## Configuración
+| | |
+|---|---|
+| `/backup restore <backup>` | Go back to a backup |
+| `/backup delete <backup>` | Delete a backup |
+| `/backup set folder <path>` | Where they are kept. Those already made stay where they are |
+| `/backup set interval <minutes>` | How often. With 0, only when you ask |
+| `/backup set keep <n>`, `days <n>`, `gb <n>` | How many automatic ones stay, for how long, and how much room they take. With 0, no limit |
+| `/backup set dimension <true\|false> <dimension>` | Copy a dimension or leave it out |
+| `/backup set onlyifplayed <true\|false>` | Skip the backup if nobody has played |
+| `/backup set minfree <GB>` | How much of the disk is always left free |
+| `/backup reload` | Read the settings file again |
 
-`config/celine-backup.json`. Lo que se cambia con los comandos o en la web se guarda aquí:
+## Settings
 
-    {
-      "intervalMinutes": 60,
-      "onlyIfPlayed": true,
-      "keep": 10,
-      "maxDays": 0,
-      "maxGB": 0,
-      "folder": "backups",
-      "compression": 1,
-      "startAgain": true,
-      "dimensions": {"minecraft:overworld": true, "minecraft:the_end": true, "minecraft:the_nether": true}
-    }
+The commands write in `config/celine-backup.json`, and you can edit it too:
 
-- `intervalMinutes`: 0, o entre 5 y 43200 (30 días).
-- `folder`: desde la carpeta del servidor, o una ruta entera como `E:/copias`. Mejor en otro disco. Solo se cambia aquí.
-- `compression`: de 0 a 9. El mapa ya está comprimido, así que más de 1 tarda mucho y ahorra poco.
-- `startAgain`: si el mod enciende el servidor después de volver a una copia. Solo en Windows. Ponlo en `false` si
-  ya tienes algo que lo enciende cuando se cierra. Un `.bat` que se repite solo se reconoce, y no hace falta.
-- Los jugadores y los datos del mundo se copian siempre. Una dimensión que no está en la lista también se copia.
+```json
+{
+  "intervalMinutes": 60,
+  "onlyIfPlayed": true,
+  "keep": 10,
+  "maxDays": 0,
+  "maxGB": 0,
+  "folder": "backups",
+  "minFreeGB": 5,
+  "exclude": [],
+  "compression": 1,
+  "startAgain": true,
+  "dimensions": {
+    "minecraft:overworld": true,
+    "minecraft:the_end": true,
+    "minecraft:the_nether": true
+  }
+}
+```
 
-Si el archivo tiene un error, el mod no lo toca ni hace copias solo hasta que se arregle.
+| | |
+|---|---|
+| `intervalMinutes` | 0, or from 5 to 43200 (30 days) |
+| `folder` | A full path, or one inside the server's folder. On Windows, write it with `/`. Each server needs its own |
+| `exclude` | Files and folders of the world to leave out, such as `["data/map"]` |
+| `compression` | From 0 to 9. The map is already compressed: more than 1 is slow and saves little |
+| `startAgain` | Whether the mod starts the server after going back. Only on Windows |
 
-## Cómo copia
+**The limits only delete automatic backups, and never the newest one.** Those you make by hand stay until you delete them.
 
-Cada copia es un zip con el mundo entero, no solo lo que ha cambiado: ocupa casi lo mismo que el mundo. Antes
-comprueba que quepa. Mientras copia, el juego no escribe el mapa (como con `/save-off`), y un archivo que cambie
-mientras se lee se vuelve a leer. Una copia a medias no se queda en la carpeta.
+Players and the data of the world are always copied, and so is any dimension that is not in the list.
 
-Los límites solo borran copias automáticas y nunca la última. **Las que haces a mano se quedan** hasta que las borres.
+If the file has a mistake, the mod says so, leaves it as it is, and makes no automatic backups until you fix it.
 
-## Cómo vuelve
+## Going back
 
-1. Prepara la copia con el servidor en marcha y comprueba cada archivo. Hace falta sitio para otro mundo.
-2. Avisa a los jugadores y 30 segundos después cierra el servidor. Hasta entonces, `/backup cancel`.
-3. Lo enciende otra vez y, antes de abrir el mundo, pone el de la copia en su lugar.
+```
+/backup restore 2026-12-23_045900_manual_before-the-wither.zip
+```
 
-Hacer una copia nunca para el servidor; volver a una sí, porque el juego tiene el mundo abierto. En Windows lo enciende
-el mod: si lo abriste con un `.bat`, vuelve a abrir ese mismo `.bat` en una ventana nueva y cierra la vieja. En Linux
-tiene que hacerlo tu alojamiento, o tú. El mundo que había queda al lado, como
-`world-before-<fecha>`, y no se borra solo. Una dimensión que no estaba en la copia se queda como está ahora.
+1. The mod opens the backup and checks it while people keep playing. It needs room for another world.
+2. It tells the players, and 30 seconds later the server closes. Until then, `/backup cancel` stops it.
+3. The backup takes the place of the world as the server starts.
 
-## Compilar y probar
+On Windows the mod starts the server again by itself. If you opened it with a `.bat`, it opens that same `.bat`. On
+Linux, start it yourself or let the panel of your host do it.
 
-    sh build.sh <carpeta de un servidor Fabric ya arrancado una vez> <carpeta bin de un JDK 25>
-    node test/server.mjs <carpeta del servidor de pruebas> <java> out/celine-backup-0.1.0.jar
+The world you had stays as `world-before-<date>`: delete it when you no longer need it. Anything that was not in the
+backup, like a dimension you left out, stays as it is now.
 
-Lo segundo borra el mundo de esa carpeta. No lo uses con tu servidor.
+**You do not need the mod to use a backup.** The `world` folder inside each zip is a normal world, without whatever you left out.
+
+## From the web
+
+If you use [Celine](https://celine.hinata.es), its private panel can manage the backups too.
+
+![The backups in the panel of Celine: how often, how many, which dimensions, where they are kept, and the list](docs/panel.png)
+
+<sub>Everything in this picture is made up.</sub>
+
+They are two separate mods, and each works without the other. Celine-backup connects by itself with the file that
+Celine already uses, `config/celine-panel.json`:
+
+```json
+{"address": "127.0.0.1:8092", "key": "<what is in server.key, in the data folder of Celine>"}
+```
+
+Without that file it connects to nothing. Through this mod, the web can only use `/backup`.
+
+## Build it
+
+```sh
+# a Fabric server that has been started once, and the bin folder of a JDK 25
+sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.1.jar
+
+# the whole thing in a real server. It DELETES the world of that folder: never use it with yours
+node test/server.mjs <test server folder> <java> out/celine-backup-0.1.1.jar
+```
+
+It is plain Java with two small mixins and no dependencies.
+
+---
+
+<sub>Fonts Departure Mono and Hanken Grotesk (OFL). Celine-backup is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.</sub>

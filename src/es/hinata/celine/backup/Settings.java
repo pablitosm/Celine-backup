@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /** config/celine-backup.json. A name that is missing there keeps the value it has here. */
 final class Settings {
@@ -18,6 +21,10 @@ final class Settings {
     int keep = 10, maxDays = 0, maxGB = 0;
     /** From the folder of the server, or a whole path. */
     String folder = "backups";
+    /** No copy is made if less than this would be left in the disk. */
+    int minFreeGB = 5;
+    /** Files and folders of the world that are not copied, like the maps that other mods make. */
+    List<String> exclude = new ArrayList<>();
     /** From 0, none, to 9. The map is already compressed: more than 1 is slow and saves little. */
     int compression = 1;
     /** After going back to a copy, the mod starts the server. Only in Windows: elsewhere it is for whoever runs it. */
@@ -39,6 +46,7 @@ final class Settings {
         }
         if (s == null) throw new IOException(file.getFileName() + " is empty");
         if (s.dimensions == null) s.dimensions = new TreeMap<>();
+        if (s.exclude == null) s.exclude = new ArrayList<>();
         s.check(file.getFileName().toString());
         return s;
     }
@@ -46,11 +54,24 @@ final class Settings {
     private void check(String file) throws IOException {
         String wrong = intervalMinutes != 0 && (intervalMinutes < SHORTEST || intervalMinutes > LONGEST) ? "intervalMinutes must be 0 or between " + SHORTEST + " and " + LONGEST
             : keep < 0 || maxDays < 0 || maxGB < 0 || keep > MOST || maxDays > MOST || maxGB > MOST ? "keep, maxDays and maxGB must be between 0 and " + MOST
+            : minFreeGB < 0 || minFreeGB > MOST ? "minFreeGB must be between 0 and " + MOST
+            : !exclude.stream().allMatch(Settings::fits) ? "exclude must have paths inside of the world, like \"data/map\", and not level.dat"
             : compression < 0 || compression > 9 ? "compression must be between 0 and 9"
             : folder == null || folder.isBlank() ? "folder is missing"
             : null;
         if (wrong != null) throw new IOException(file + " is not right: " + wrong);
     }
+
+    private static boolean fits(String path) {
+        String clean = path == null ? "" : clean(path);
+        return !clean.isEmpty() && !clean.equals("level.dat") && !path.contains(":") && !path.startsWith("/") && !path.startsWith("\\")
+            && Stream.of(clean.split("/")).noneMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."));
+    }
+
+    private static String clean(String path) { return path.strip().replace('\\', '/').replaceAll("/+$", ""); }
+
+    /** As they are written inside of a copy. */
+    List<String> excluded() { return exclude.stream().map(Settings::clean).toList(); }
 
     void save(Path file) throws IOException {
         check(file.getFileName().toString());

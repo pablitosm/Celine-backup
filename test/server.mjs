@@ -55,7 +55,7 @@ const answers = () => new Promise(r => { const s = net.connect(+readFileSync(`${
 async function type(command, answer) { const from = log.length; server.stdin.write(command + "\n"); return hears(answer, from, 20); }
 const copies = () => existsSync(`${dir}/backups`) ? readdirSync(`${dir}/backups`).filter(f => f.endsWith(".zip")).sort() : [];
 
-for (const f of readdirSync(dir)) if (/^(world.*|backups|mods|config|logs)$/.test(f)) rmSync(`${dir}/${f}`, {recursive: true});
+for (const f of readdirSync(dir)) if (/^(world.*|backups|other copies|taken|mods|config|logs)$/.test(f)) rmSync(`${dir}/${f}`, {recursive: true});
 mkdirSync(`${dir}/mods`);
 mkdirSync(`${dir}/config`);
 copyFileSync(jar, `${dir}/mods/celine-backup.jar`);
@@ -65,30 +65,30 @@ try {
   const settings = () => JSON.parse(readFileSync(`${dir}/config/celine-backup.json`, "utf8"));
   await hears("They are kept in"); // the first step of the game
   is("minecraft:overworld,minecraft:the_end,minecraft:the_nether", Object.keys(settings().dimensions).join(), "the file is made with the dimensions");
-  is(true, await type("backup", "A copy every 60 minutes if somebody plays"), "/backup says how it is");
+  is(true, await type("backup", "A backup every 60 minutes if somebody plays"), "/backup says how it is");
   is(true, await type("backup set interval 2", "must be 0 or between"), "an interval that is too short");
   is(60, settings().intervalMinutes, "it does not change");
   is(true, await type("backup set dimension false the_nether", "Left out: minecraft:the_nether"), "a dimension is left out");
-  await type("backup set keep 2", "2 copies");
+  await type("backup set keep 2", "2 backups");
   // Something to recognise later: a block in the map and a number in the data.
   await type("forceload add 0 0", "forceload");
   await sleep(1500);
   is(true, await type("setblock 1 100 1 minecraft:diamond_block", "Changed the block"), "a block is placed");
-  is(true, await type("backup start con diamante", "Copy made:"), "a copy by hand");
+  is(true, await type("backup start con diamante", "Backup made:"), "a copy by hand");
   const [first] = copies();
   is(true, /_manual_con-diamante\.zip$/.test(first), `its name: ${first}`);
   is(true, await type("backup list", first), "it is in the list");
   const from = log.length;
   await type("setblock 1 100 1 minecraft:gold_block", "Changed the block");
   is(true, await type("save-all flush", "Saved the game"), "the game goes on saving");
-  is(true, await type("backup delete ../eula.txt", "There is no copy called"), "no other file can be deleted");
+  is(true, await type("backup delete ../eula.txt", "There is no backup called"), "no other file can be deleted");
   {
     await sleep(3000);
     is(first, state?.list?.[0]?.name, "the web sees it");
     is(false, state?.settings?.dimensions?.["minecraft:the_nether"], "and the settings");
     const at = log.length;
     web.write(JSON.stringify({command: "backup start"}) + "\n");
-    is(true, await hears("Copy made:", at), "a copy from the web");
+    is(true, await hears("Backup made:", at), "a copy from the web");
     await sleep(3000);
     is(2, state.list.length, "the web sees the new one");
     is(true, await type(`backup delete ${copies().at(-1)}`, "Deleted"), "it is deleted");
@@ -97,6 +97,18 @@ try {
     is(false, log.includes("hello"), "from there only /backup can be used");
   }
   is(false, /ERROR|Exception/.test(log.slice(from)), "without errors");
+  is(true, await type(`backup set folder "${dir}/other copies"`, "The backups are kept in"), "another folder, with quotes and a space");
+  is(true, await type("backup start", "Backup made:"), "a copy there");
+  is(1, readdirSync(`${dir}/other copies`).filter(f => f.endsWith(".zip")).length, "it is there");
+  is(true, await type("backup set folder world/copies", "cannot be inside of the world"), "not inside of the world");
+  is(true, await type("backup set folder eula.txt", "Could not use eula.txt"), "not where there is a file");
+  is(true, settings().folder.endsWith("/other copies"), "the one before stays");
+  mkdirSync(`${dir}/taken`);
+  writeFileSync(`${dir}/taken/.celine-backup`, process.cwd());
+  is(true, await type("backup set folder taken", "is of another server"), "not the one of another server");
+  is(true, await type("backup set folder backups", "The backups are kept in"), "back to the first");
+  await type("backup list", first);
+  writeFileSync(`${dir}/backups/2020-01-01_000000_auto.zip.part`, "half");
   server.stdin.write("stop\n");
   await ended();
 
@@ -105,8 +117,9 @@ try {
   await start("-Dceline.backup.minute=100");
   for (let i = 0; i < 200 && copies().length < 3; i++) await sleep(100);
   await hears("Deleted the old", 0, 20);
-  await type("backup set interval 0", "No automatic copies");
+  await type("backup set interval 0", "No automatic backups");
   await sleep(1500);
+  is(false, existsSync(`${dir}/backups/2020-01-01_000000_auto.zip.part`), "half a copy from a crash is deleted");
   is(2, copies().filter(f => f.includes("_auto")).length, "two automatic copies stay");
   is(true, copies().includes(first), "the one by hand too");
   is(true, await type("execute if block 1 100 1 minecraft:gold_block", "Test passed"), "the world of now");

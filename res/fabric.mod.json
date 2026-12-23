@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "celine-backup",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "name": "Celine-backup",
-  "description": "Copies of your world, by themselves and whenever you ask, and a way back to them. With Celine you manage them from the web.",
+  "description": "Backups of your world, by themselves and whenever you ask, and a way back to them. Making one never stops the server. With Celine you manage them from the web.",
   "contact": {"homepage": "https://celine.hinata.es"},
   "icon": "icon.png",
   "environment": "server",

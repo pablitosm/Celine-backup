@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
@@ -43,7 +44,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     /** kind: copying, opening (a copy, to go back to it) or leaving (about to stop, at the time in done). */
     record Work(String kind, String name, long done, long total) {}
     /** What the web shows. next: 0 if there is none. waiting: until somebody plays. */
-    private record State(String version, Work work, long next, boolean waiting, String error, boolean again, Settings settings, double free, List<Copies.Copy> list, int more) {}
+    private record State(String version, Work work, long next, boolean waiting, String error, boolean again, String where, Settings settings, double free, List<Copies.Copy> list, int more) {}
 
     private static final ThreadFactory QUIET = r -> { Thread t = new Thread(r, "Celine-backup"); t.setDaemon(true); t.setPriority(Thread.MIN_PRIORITY); return t; };
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(QUIET);
@@ -54,6 +55,8 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     /** Why the file cannot be used. While there is something here, nothing is copied by itself. */
     private static volatile String broken;
     private static volatile String failure;
+    /** The other server that uses the same folder. Then its copies are not touched. */
+    private static volatile String taken;
     private static volatile Work work;
     private static volatile boolean cancelled, stopping;
     private static volatile List<Copies.Copy> list = List.of();
@@ -69,8 +72,8 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             Swap done = Swap.run(SWAP);
             if (done != null) LOG.info("[Celine-backup] The world is now the one of {}. The one before is in {}: delete it when you do not need it", done.copy(), done.old());
         } catch (IOException e) {
-            LOG.error("[Celine-backup] Could not go back to the copy. The world stays as it was", e);
-            failure = "Could not go back to the copy: " + e.getMessage();
+            LOG.error("[Celine-backup] Could not go back to the backup. The world stays as it was", e);
+            failure = "Could not go back to the backup: " + e.getMessage();
         }
         reload();
     }
@@ -110,6 +113,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         if (broken == null && !settings.dimensions.keySet().containsAll(all)) change(s -> all.forEach(d -> s.dimensions.putIfAbsent(d, true)));
         CLOCK.execute(() -> {
             refresh();
+            try { if (taken == null) Copies.clean(folder()); } catch (IOException e) { LOG.warn("[Celine-backup] Could not delete what was left of a backup", e); }
             // Something may have changed after the last copy and before the restart.
             played = list.isEmpty() ? 1 : list.getFirst().at();
             try { Copies.deleteFolder(fresh()); } catch (IOException e) { LOG.warn("[Celine-backup] Could not delete what was left of a restore", e); }
@@ -118,7 +122,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         CLOCK.scheduleWithFixedDelay(CelineBackup::refresh, 60, 60, TimeUnit.SECONDS);
         Web.start(FILE.resolveSibling("celine-panel.json"), CelineBackup::state, CelineBackup::type);
         Settings s = settings;
-        LOG.info("[Celine-backup] {}. They are kept in {}", s.intervalMinutes == 0 ? "Copies only when asked, with /backup start" : "A copy every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""), folder());
+        LOG.info("[Celine-backup] {}. They are kept in {}", s.intervalMinutes == 0 ? "Backups only when asked, with /backup start" : "A backup every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""), folder());
     }
 
     /** The game saves everything when it stops, so a copy being made would mix two moments. */
@@ -127,7 +131,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         CLOCK.shutdownNow();
         WORKER.shutdown();
         try {
-            if (!WORKER.awaitTermination(30, TimeUnit.SECONDS)) LOG.warn("[Celine-backup] The copy did not stop in time");
+            if (!WORKER.awaitTermination(30, TimeUnit.SECONDS)) LOG.warn("[Celine-backup] The backup did not stop in time");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -145,7 +149,10 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     static long next() { return next; }
     /** Whether the server starts by itself after going back to a copy. */
     static boolean again() { return WINDOWS && settings.startAgain && COMMAND != null && MOD != null; }
-    static String error() { return broken != null ? broken : failure; }
+    static String error() {
+        String other = taken;
+        return broken != null ? broken : other != null ? "the folder of the backups is of another server, " + other + ". Choose another one" : failure;
+    }
     static Path folder() { return GAME.resolve(settings.folder).normalize(); }
 
     private static Path world() throws IOException { return server.getWorldPath(LevelResource.ROOT).toRealPath(); }
@@ -158,12 +165,13 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     static void refresh() {
         try {
             Path folder = folder();
-            list = Copies.list(folder);
+            taken = Copies.claim(folder, GAME);
+            list = taken == null ? Copies.list(folder) : List.of();
             Path disk = folder;
             while (disk != null && !Files.exists(disk)) disk = disk.getParent();
             if (disk != null) free = Math.round(Files.getFileStore(disk).getUsableSpace() * 10.0 / Copies.GB) / 10.0;
         } catch (IOException | RuntimeException e) {
-            LOG.warn("[Celine-backup] Could not look in the folder of the copies", e);
+            LOG.warn("[Celine-backup] Could not look in the folder of the backups", e);
         }
     }
 
@@ -172,7 +180,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             long now = System.currentTimeMillis();
             Settings s = settings;
             if (played == 0 && server.getPlayerCount() > 0) played = now;
-            if (s.intervalMinutes == 0 || broken != null || s.onlyIfPlayed && played == 0) { next = 0; return; }
+            if (s.intervalMinutes == 0 || broken != null || taken != null || s.onlyIfPlayed && played == 0) { next = 0; return; }
             long last = list.isEmpty() ? 0 : list.getFirst().at();
             next = Math.max(Math.max((s.onlyIfPlayed ? Math.max(last, played) : last) + s.intervalMinutes * MINUTE, started + 2 * MINUTE), retry);
             if (now >= next && !BUSY.get()) server.execute(() -> start(true, null, null));
@@ -193,6 +201,32 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         if (who != null && who.getEntity() != null && !stopping) server.execute(() -> who.sendFailure(Component.literal(failure)));
     }
 
+    private static void outside(Path folder) throws IOException {
+        if (folder.startsWith(world()) || folder.startsWith(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize())) throw new IOException("the backups cannot be inside of the world");
+    }
+
+    /** Changes where the copies are kept, if it is possible to write there. Not on the server's thread: it may be a slow disk. */
+    static void moveTo(String asked, CommandSourceStack who) {
+        // Windows copies the paths with quotes.
+        String path = asked.strip().replaceAll("^\"(.*)\"$", "$1").strip();
+        CLOCK.execute(() -> {
+            try {
+                Path before = folder(), to = GAME.resolve(path).normalize();
+                outside(to);
+                Copies.tryOut(to);
+                String other = Copies.claim(to, GAME);
+                if (other != null) throw new IOException("that folder is of another server, " + other);
+                String wrong = change(s -> s.folder = path);
+                if (wrong != null) throw new IOException(wrong);
+                failure = null;
+                refresh();
+                tell(who, "The backups are kept in " + to + (to.equals(before) ? "" : ". Those that were in " + before + " stay there"));
+            } catch (IOException | RuntimeException e) {
+                failed(who, "Could not use " + path, e);
+            }
+        });
+    }
+
     /** On the server's thread. False if there is something else going on. */
     static boolean start(boolean auto, String note, CommandSourceStack who) {
         if (stopping || !BUSY.compareAndSet(false, true)) return false;
@@ -202,30 +236,31 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             long at = System.currentTimeMillis();
             Settings s = settings;
             Path world = world(), folder = folder(), zip = folder.resolve(Copies.name(at, auto, note));
-            if (folder.startsWith(world) || folder.toAbsolutePath().startsWith(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize())) throw new IOException("the copies cannot be inside of the world");
-            List<String> skipped = dimensions().stream().filter(d -> !s.copies(d)).map(d -> "dimensions/" + d.replace(':', '/')).toList();
+            outside(folder);
+            if (taken != null) throw new IOException(error());
+            List<String> skipped = Stream.concat(dimensions().stream().filter(d -> !s.copies(d)).map(d -> "dimensions/" + d.replace(':', '/')), s.excluded().stream()).toList();
             work = new Work("copying", zip.getFileName().toString(), 0, 0);
             server.saveEverything(true, true, true);
             // As with /save-off: the map must not change while it is copied.
             for (ServerLevel level : server.getAllLevels()) { before.put(level, level.noSave); level.noSave = true; }
             boolean playing = server.getPlayerCount() > 0;
-            LOG.info("[Celine-backup] Copying the world. It was saved in {} ms", System.currentTimeMillis() - at);
+            LOG.info("[Celine-backup] Backing up the world. It was saved in {} ms", System.currentTimeMillis() - at);
             String version = server.getServerVersion();
             WORKER.execute(() -> {
                 try {
-                    Copies.make(world, skipped, version, zip, s.compression, CelineBackup::progress);
+                    Copies.make(world, skipped, version, zip, s.compression, s.minFreeGB * Copies.GB, CelineBackup::progress);
                     played = playing ? at : 0;
                     retry = 0;
                     failure = null;
                     refresh();
-                    tell(who, "Copy made: " + zip.getFileName() + ", " + Copies.size(Files.size(zip)) + " in " + (System.currentTimeMillis() - at + 500) / 1000 + " s");
+                    tell(who, "Backup made: " + zip.getFileName() + ", " + Copies.size(Files.size(zip)) + " in " + (System.currentTimeMillis() - at + 500) / 1000 + " s");
                     prune();
                 } catch (CancellationException e) {
                     if (auto) retry = System.currentTimeMillis() + s.intervalMinutes * MINUTE;
-                    tell(who, "The copy was cancelled");
+                    tell(who, "The backup was cancelled");
                 } catch (Exception | OutOfMemoryError e) {
                     retry = System.currentTimeMillis() + 10 * MINUTE;
-                    failed(who, "The copy failed", e);
+                    failed(who, "The backup failed", e);
                 } finally {
                     if (!stopping) server.execute(() -> resume(before));
                 }
@@ -233,7 +268,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             return true;
         } catch (IOException | RuntimeException e) {
             retry = System.currentTimeMillis() + 10 * MINUTE;
-            failed(who, "The copy failed", e);
+            failed(who, "The backup failed", e);
             resume(before);
             return true;
         }
@@ -271,9 +306,9 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     /** Returns what is wrong, or null. */
     static String delete(String name, CommandSourceStack who) {
-        if (!exists(name)) return "There is no copy called " + name;
+        if (!exists(name)) return "There is no backup called " + name;
         Work now = work;
-        if (now != null && now.name().equals(name)) return "That copy is being used";
+        if (now != null && now.name().equals(name)) return "That backup is being used";
         CLOCK.execute(() -> {
             try {
                 Files.deleteIfExists(folder().resolve(name));
@@ -288,7 +323,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     /** Prepares everything with the server running, and stops it. The world changes when it starts again. */
     static String restore(String name, CommandSourceStack who) {
-        if (!exists(name)) return "There is no copy called " + name;
+        if (!exists(name)) return "There is no backup called " + name;
         if (stopping || !BUSY.compareAndSet(false, true)) return "Something else is going on. See /backup";
         cancelled = false;
         work = new Work("opening", name, 0, 0);
@@ -300,11 +335,11 @@ public final class CelineBackup implements DedicatedServerModInitializer {
                 Path world = world();
                 fresh = fresh();
                 Copies.deleteFolder(fresh);
-                Copies.About about = Copies.open(zip, fresh, CelineBackup::progress);
+                Copies.About about = Copies.open(zip, fresh, settings.minFreeGB * Copies.GB, CelineBackup::progress);
                 List<String> plan = again() ? Again.plan(MOD, COMMAND) : null;
                 long leave = System.currentTimeMillis() + GOODBYE;
                 work = new Work("leaving", name, leave, 0);
-                String text = "The server " + (plan != null ? "restarts" : "closes") + " in " + GOODBYE / 1000 + " seconds to go back to the copy " + name;
+                String text = "The server " + (plan != null ? "restarts" : "closes") + " in " + GOODBYE / 1000 + " seconds to go back to the backup " + name;
                 LOG.info("[Celine-backup] {}. To stop it, /backup cancel", text);
                 server.execute(() -> server.getPlayerList().broadcastSystemMessage(Component.literal(text), false));
                 while (System.currentTimeMillis() < leave) {
@@ -317,7 +352,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             } catch (Exception e) {
                 try { if (fresh != null) Copies.deleteFolder(fresh); } catch (IOException left) { LOG.warn("[Celine-backup] Could not delete {}", fresh, left); }
                 if (e instanceof CancellationException || e instanceof InterruptedException) tell(who, "The world stays as it is");
-                else failed(who, "Could not open the copy", e);
+                else failed(who, "Could not open the backup", e);
                 work = null;
                 BUSY.set(false);
             }
@@ -338,7 +373,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             } else LOG.info("[Celine-backup] Closing. Start the server again to play in {}", swap.copy());
             server.halt(false);
         } catch (IOException e) {
-            failed(null, "Could not go back to the copy", e);
+            failed(null, "Could not go back to the backup", e);
             work = null;
             BUSY.set(false);
         }
@@ -364,6 +399,6 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         List<Copies.Copy> all = list;
         Settings s = settings;
         return GSON.toJson(new State(FabricLoader.getInstance().getModContainer("celine-backup").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(""),
-            work, next, s.intervalMinutes > 0 && s.onlyIfPlayed && played == 0, error(), again(), s, free, all.stream().limit(MOST_IN_THE_WEB).toList(), Math.max(0, all.size() - MOST_IN_THE_WEB)));
+            work, next, s.intervalMinutes > 0 && s.onlyIfPlayed && played == 0, error(), again(), folder().toString(), s, free, all.stream().limit(MOST_IN_THE_WEB).toList(), Math.max(0, all.size() - MOST_IN_THE_WEB)));
     }
 }
