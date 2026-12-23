@@ -33,7 +33,9 @@ import org.slf4j.LoggerFactory;
 public final class CelineBackup implements DedicatedServerModInitializer {
     static final Logger LOG = LoggerFactory.getLogger("Celine-backup");
     /** The tests make the minutes shorter. */
-    private static final long MINUTE = Long.getLong("celine.backup.minute", 60_000), CHECK = Math.min(5_000, MINUTE / 6), GOODBYE = Math.max(3_000, MINUTE / 2);
+    private static final long MINUTE = Long.getLong("celine.backup.minute", 60_000), CHECK = Math.min(5_000, MINUTE / 6);
+    /** How long the players have before the server closes. */
+    static final long GOODBYE = Math.max(3_000, MINUTE / 2);
     private static final int MOST_IN_THE_WEB = 200;
     private static final Path GAME = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("celine-backup.json"), SWAP = FILE.resolveSibling("celine-backup.restore.json");
@@ -44,7 +46,10 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
 
     /** kind: copying, opening (a copy, to go back to it) or leaving (about to stop, at the time in done). */
-    record Work(String kind, String name, long done, long total) {}
+    record Work(String kind, String name, long done, long total) {
+        /** From 0 to 100. */
+        long part() { return total == 0 ? 0 : Math.min(100, done * 100 / total); }
+    }
     /** What the web shows. next: 0 if there is none. waiting: until somebody plays. */
     private record State(String version, Work work, long next, boolean waiting, String error, boolean again, String where, Settings settings, double free, List<Copies.Copy> list, int more) {}
 
@@ -129,6 +134,8 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         Settings s = settings;
         LOG.info("[Celine-backup] {}. They are kept in {}", s.intervalMinutes == 0 ? "Backups only when asked, with /backup start" : "A backup every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""), folder());
     }
+
+    public static void tick() { Bar.tick(server); }
 
     /** The game saves everything when it stops, so a copy being made would mix two moments. */
     public static void stopping() {

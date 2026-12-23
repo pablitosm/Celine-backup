@@ -18,6 +18,7 @@ servers. It works while people play, and going back to a backup is a single comm
 ## What it does
 
 - **Backs up by itself**, every hour or as often as you like, and skips it when nobody has played.
+- **Shows how it goes** in a bar at the top of the screen, like the one of a boss.
 - **Keeps them where you choose**: another folder, another disk.
 - **Cleans up after itself**: you decide how many stay, for how many days, or how much room they take.
 - **Copies what you want**: leave out a dimension, or the files another mod can make again.
@@ -64,6 +65,7 @@ These need the highest operator level (4):
 | `/backup set dimension <true\|false> <dimension>` | Copy a dimension or leave it out |
 | `/backup set onlyifplayed <true\|false>` | Skip the backup if nobody has played |
 | `/backup set language <en\|es\|pt\|fr\|de>` | What the mod speaks. English unless you change it |
+| `/backup set bar <everyone\|operators\|nobody>` | Who sees the progress bar |
 | `/backup set minfree <GB>` | How much of the disk is always left free |
 | `/backup reload` | Read the settings file again |
 
@@ -83,6 +85,7 @@ The commands write in `config/celine-backup.json`, and you can edit it too:
   "minFreeGB": 5,
   "exclude": [],
   "compression": 1,
+  "progressBar": "everyone",
   "startAgain": true,
   "dimensions": {
     "minecraft:overworld": true,
@@ -99,6 +102,7 @@ The commands write in `config/celine-backup.json`, and you can edit it too:
 | `folder` | A full path, or one inside the server's folder. On Windows, write it with `/`. Each server needs its own |
 | `exclude` | Files and folders of the world to leave out, such as `["data/map"]` |
 | `compression` | From 0 to 9. The map is already compressed: more than 1 is slow and saves little |
+| `progressBar` | Who sees the bar at the top of the screen: `everyone`, `operators` or `nobody` |
 | `startAgain` | Whether the mod starts the server after going back. Only on Windows |
 
 **The limits only delete automatic backups, and never the newest one.** Those you make by hand stay until you delete them.
@@ -114,7 +118,7 @@ If the file has a mistake, the mod says so, leaves it as it is, and makes no aut
 ```
 
 1. The mod opens the backup and checks it while people keep playing. It needs room for another world.
-2. It tells the players, and 30 seconds later the server closes. Until then, `/backup cancel` stops it.
+2. It tells the players, and 30 seconds later the server closes. The bar counts them down. Until then, `/backup cancel` stops it.
 3. The backup takes the place of the world as the server starts.
 
 On Windows the mod starts the server again by itself. If you opened it with a `.bat`, it opens that same `.bat`. On
@@ -146,10 +150,11 @@ Without that file it connects to nothing. Through this mod, the web can only use
 
 ```sh
 # a Fabric server that has been started once, and the bin folder of a JDK 25
-sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.2.jar
+sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.3.jar
 
 # the whole thing in a real server. It DELETES the world of that folder: never use it with yours
-node test/server.mjs <test server folder> <java> out/celine-backup-0.1.2.jar
+node test/server.mjs <test server folder> <java> out/celine-backup-0.1.3.jar
+node test/bar.mjs <test server folder> <java> out/celine-backup-0.1.3.jar
 ```
 
 It is plain Java with two small mixins and no dependencies. To add a language, copy a file of `res/celine-backup/words`

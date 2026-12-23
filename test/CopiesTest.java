@@ -85,7 +85,7 @@ final class CopiesTest {
         s.keep = 4;
         s.save(file);
         is("30 4", Settings.read(file).intervalMinutes + " " + Settings.read(file).keep, "saved");
-        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"minFreeGB\": -1}", "{\"language\": \"xx\"}", "{\"language\": null}", "{\"exclude\": [\"../x\"]}", "{\"exclude\": [\"C:/x\"]}", "{\"exclude\": [\"/x\"]}", "{\"exclude\": [\"level.dat\"]}", "{\"exclude\": [\"\"]}", "{\"keep\": \"many\"}")) {
+        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"minFreeGB\": -1}", "{\"language\": \"xx\"}", "{\"language\": null}", "{\"progressBar\": \"x\"}", "{\"progressBar\": null}", "{\"exclude\": [\"../x\"]}", "{\"exclude\": [\"C:/x\"]}", "{\"exclude\": [\"/x\"]}", "{\"exclude\": [\"level.dat\"]}", "{\"exclude\": [\"\"]}", "{\"keep\": \"many\"}")) {
             put(file, bad);
             fails(() -> Settings.read(file), "settings " + bad);
         }

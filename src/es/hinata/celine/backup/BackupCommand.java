@@ -57,7 +57,7 @@ public final class BackupCommand {
                 CelineBackup.refresh();
                 return wrong == null ? status(c) : wrong(c, wrong);
             }))
-            .then(owners("set").then(languages())
+            .then(owners("set").then(oneOf("language", Words.LANGUAGES, (s, language) -> s.language = language)).then(oneOf("bar", Bar.FOR, (s, who) -> s.progressBar = who))
                 .then(number("interval", Settings.LONGEST, (s, n) -> s.intervalMinutes = n))
                 .then(number("keep", Settings.MOST, (s, n) -> s.keep = n))
                 .then(number("days", Settings.MOST, (s, n) -> s.maxDays = n))
@@ -84,9 +84,9 @@ public final class BackupCommand {
         return literal(name).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS));
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> languages() {
-        LiteralArgumentBuilder<CommandSourceStack> out = literal("language");
-        for (String language : Words.LANGUAGES) out.then(literal(language).executes(c -> change(c, s -> s.language = language)));
+    private static LiteralArgumentBuilder<CommandSourceStack> oneOf(String name, List<String> all, BiConsumer<Settings, String> how) {
+        LiteralArgumentBuilder<CommandSourceStack> out = literal(name);
+        for (String one : all) out.then(literal(one).executes(c -> change(c, s -> how.accept(s, one))));
         return out;
     }
 
@@ -130,23 +130,22 @@ public final class BackupCommand {
         String limits = String.join(", ", Stream.of(s.keep > 0 ? tr("{0} backups", s.keep) : "", s.maxDays > 0 ? tr("{0} days", s.maxDays) : "", s.maxGB > 0 ? s.maxGB + " GB" : "").filter(t -> !t.isEmpty()).toList());
         List<String> out = CelineBackup.dimensions().stream().filter(d -> !s.copies(d)).toList();
         String often = s.intervalMinutes == 0 ? tr("No automatic backups") : s.onlyIfPlayed ? tr("A backup every {0} minutes if somebody plays", s.intervalMinutes) : tr("A backup every {0} minutes", s.intervalMinutes);
-        return often + ". " + tr("Automatic ones kept: {0}. Left out: {1}. They are in {2}.", limits.isEmpty() ? tr("all") : limits, out.isEmpty() ? tr("nothing") : String.join(", ", out), CelineBackup.folder());
+        return often + ". " + tr("Automatic ones kept: {0}. Left out: {1}. They are in {2}.", limits.isEmpty() ? tr("all") : limits, out.isEmpty() ? tr("nothing") : String.join(", ", out), CelineBackup.folder())
+            + " " + tr("Progress bar: {0}.", switch (s.progressBar) { case "everyone" -> tr("everyone"); case "operators" -> tr("operators"); default -> tr("nobody"); });
     }
 
     private static int status(CommandContext<CommandSourceStack> c) {
         CelineBackup.Work w = CelineBackup.work();
         StringBuilder text = new StringBuilder(describe());
         if (w != null) text.append('\n').append(switch (w.kind()) {
-            case "copying" -> tr("Backing up the world") + ": " + part(w);
-            case "opening" -> tr("Opening {0}", w.name()) + ": " + part(w);
+            case "copying" -> tr("Backing up the world") + ": " + w.part() + "%";
+            case "opening" -> tr("Opening {0}", w.name()) + ": " + w.part() + "%";
             default -> tr("The server is about to close to go back to {0}. To stop it, /backup cancel", w.name());
         });
         else if (CelineBackup.next() > 0) text.append('\n').append(tr("The next one at {0}.", TIME.format(Instant.ofEpochMilli(CelineBackup.next()))));
         if (CelineBackup.error() != null) text.append('\n').append(tr("Wrong: {0}", CelineBackup.error()));
         return say(c, text.toString());
     }
-
-    private static String part(CelineBackup.Work w) { return (w.total() == 0 ? 0 : Math.min(100, w.done() * 100 / w.total())) + "%"; }
 
     private static int list(CommandContext<CommandSourceStack> c) {
         List<Copies.Copy> all = CelineBackup.list();

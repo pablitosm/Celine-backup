@@ -1,7 +1,6 @@
 {
   "{0} is not right: {1}": "{0} stimmt nicht: {1}",
   "{0} is empty": "{0} ist leer",
-  "language must be one of {0}": "language muss eines davon sein: {0}",
   "{0} must be 0 or between {1} and {2}": "{0} muss 0 sein oder zwischen {1} und {2} liegen",
   "{0} must be between 0 and {1}": "{0}: muss zwischen 0 und {1} liegen",
   "{0} must have paths inside of the world, like {1}, and not {2}": "{0} muss Pfade innerhalb der Welt enthalten, etwa {1}, und nicht {2}",
@@ -58,5 +57,13 @@
   "Backups: {0}, {1}": "Backups: {0}, {1}",
   "Restore": "Wiederherstellen",
   "Delete": "Löschen",
-  "and {0} older": "und {0} ältere"
+  "and {0} older": "und {0} ältere",
+  "{0} must be one of {1}": "{0} muss eines davon sein: {1}",
+  "Opening the backup": "Das Backup wird geöffnet",
+  "The server restarts in {0} s": "Der Server startet in {0} s neu",
+  "The server closes in {0} s": "Der Server schließt in {0} s",
+  "Progress bar: {0}.": "Fortschrittsbalken: {0}.",
+  "everyone": "alle Spieler",
+  "operators": "Operatoren",
+  "nobody": "niemand"
 }

@@ -148,8 +148,10 @@ final class Copies {
                 out.closeEntry();
                 for (Item item : items) {
                     progress.at(done, total);
-                    if (add(item, out, done, total, progress)) entries++;
-                    done += item.size();
+                    // A file may have grown since it was listed: what is said never goes back.
+                    long end = done + item.size();
+                    if (add(item, out, done, total, (d, t) -> progress.at(Math.min(d, end), t))) entries++;
+                    done = end;
                 }
                 out.finish();
                 out.flush();
@@ -179,7 +181,7 @@ final class Copies {
                 byte[] all = steady(in, (int) size, item.name().endsWith(".mca"));
                 if (all != null) {
                     out.putNextEntry(entry(item));
-                    out.write(all);
+                    pour(new java.io.ByteArrayInputStream(all), out, done, total, progress);
                     out.closeEntry();
                     return true;
                 }

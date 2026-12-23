@@ -31,6 +31,8 @@ final class Settings {
     List<String> exclude = new ArrayList<>();
     /** From 0, none, to 9. The map is already compressed: more than 1 is slow and saves little. */
     int compression = 1;
+    /** Who sees how the copy goes at the top of the screen: one of Bar.FOR. */
+    String progressBar = "everyone";
     /** After going back to a copy, the mod starts the server. Only in Windows: elsewhere it is for whoever runs it. */
     boolean startAgain = true;
     /** Those that are missing are copied. */
@@ -56,7 +58,8 @@ final class Settings {
     }
 
     private void check(String file) throws IOException {
-        String wrong = language == null || !Words.LANGUAGES.contains(language) ? tr("language must be one of {0}", String.join(", ", Words.LANGUAGES))
+        String wrong = language == null || !Words.LANGUAGES.contains(language) ? tr("{0} must be one of {1}", "language", String.join(", ", Words.LANGUAGES))
+            : progressBar == null || !Bar.FOR.contains(progressBar) ? tr("{0} must be one of {1}", "progressBar", String.join(", ", Bar.FOR))
             : intervalMinutes != 0 && (intervalMinutes < SHORTEST || intervalMinutes > LONGEST) ? tr("{0} must be 0 or between {1} and {2}", "intervalMinutes", SHORTEST, LONGEST)
             : keep < 0 || maxDays < 0 || maxGB < 0 || keep > MOST || maxDays > MOST || maxGB > MOST ? tr("{0} must be between 0 and {1}", "keep, maxDays, maxGB", MOST)
             : minFreeGB < 0 || minFreeGB > MOST ? tr("{0} must be between 0 and {1}", "minFreeGB", MOST)

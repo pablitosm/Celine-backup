@@ -1,7 +1,6 @@
 {
   "{0} is not right: {1}": "{0} no está bien: {1}",
   "{0} is empty": "{0} está vacío",
-  "language must be one of {0}": "language tiene que ser uno de estos: {0}",
   "{0} must be 0 or between {1} and {2}": "{0} tiene que ser 0 o estar entre {1} y {2}",
   "{0} must be between 0 and {1}": "{0}: tiene que estar entre 0 y {1}",
   "{0} must have paths inside of the world, like {1}, and not {2}": "{0} tiene que llevar rutas de dentro del mundo, como {1}, y no {2}",
@@ -58,5 +57,13 @@
   "Backups: {0}, {1}": "Copias: {0}, {1}",
   "Restore": "Restaurar",
   "Delete": "Borrar",
-  "and {0} older": "y {0} más antiguas"
+  "and {0} older": "y {0} más antiguas",
+  "{0} must be one of {1}": "{0} tiene que ser uno de estos: {1}",
+  "Opening the backup": "Abriendo la copia",
+  "The server restarts in {0} s": "El servidor se reinicia en {0} s",
+  "The server closes in {0} s": "El servidor se cierra en {0} s",
+  "Progress bar: {0}.": "Barra de progreso: {0}.",
+  "everyone": "todos",
+  "operators": "operadores",
+  "nobody": "nadie"
 }

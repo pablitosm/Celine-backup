@@ -9,16 +9,18 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** The first step of the game, with the world open, and the moment before it closes. */
+/** The steps of the game, the first one with the world open, and the moment before it closes. */
 @Mixin(MinecraftServer.class)
 abstract class ServerMixin {
     @Unique private boolean celineBackup$began;
 
     @Inject(method = "tickServer", at = @At("HEAD"))
     private void celineBackup$tick(BooleanSupplier hasTime, CallbackInfo info) {
-        if (celineBackup$began) return;
-        celineBackup$began = true;
-        CelineBackup.running((MinecraftServer) (Object) this);
+        if (!celineBackup$began) {
+            celineBackup$began = true;
+            CelineBackup.running((MinecraftServer) (Object) this);
+        }
+        CelineBackup.tick();
     }
 
     @Inject(method = "stopServer", at = @At("HEAD"))
