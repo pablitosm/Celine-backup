@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "celine-backup",
+  "version": "0.1.0",
+  "name": "Celine-backup",
+  "description": "Copies of your world, by themselves and whenever you ask, and a way back to them. With Celine you manage them from the web.",
+  "contact": {"homepage": "https://celine.hinata.es"},
+  "icon": "icon.png",
+  "environment": "server",
+  "entrypoints": {"server": ["es.hinata.celine.backup.CelineBackup"]},
+  "mixins": ["celine-backup.mixins.json"],
+  "depends": {"fabricloader": ">=0.20.1", "minecraft": "26.4.1", "java": ">=25"}
+}

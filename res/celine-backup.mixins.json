@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "es.hinata.celine.backup.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "server": ["CommandsMixin", "ServerMixin"],
+  "injectors": {"defaultRequire": 1}
+}
