@@ -65,5 +65,12 @@
   "Progress bar: {0}.": "Barra de progreso: {0}.",
   "everyone": "todos",
   "operators": "operadores",
-  "nobody": "nadie"
+  "nobody": "nadie",
+  "The web is off": "La web está apagada",
+  "The web is already off": "La web ya estaba apagada",
+  "it is full, try again later": "está llena, prueba más tarde",
+  "Open this to see your backups. It works once, for 10 minutes:": "Abre esto para ver tus copias. Funciona una sola vez, durante 10 minutos:",
+  "Open your backups": "Abrir tus copias",
+  "The web does not answer: {0}": "La web no responde: {0}",
+  "From now on this server tells {0} which backups it has, but never sends them. To stop it, /backup web off": "Desde ahora este servidor le dice a {0} qué copias tiene, pero nunca las envía. Para que deje de hacerlo, /backup web off"
 }

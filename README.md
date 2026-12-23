@@ -67,6 +67,8 @@ These need the highest operator level (4):
 | `/backup set language <en\|es\|pt\|fr\|de>` | What the mod speaks. English unless you change it |
 | `/backup set bar <everyone\|operators\|nobody>` | Who sees the progress bar |
 | `/backup set minfree <GB>` | How much of the disk is always left free |
+| `/backup web` | A link to [manage the backups from the browser](#from-the-web) |
+| `/backup web off` | Turn the web off |
 | `/backup reload` | Read the settings file again |
 
 ## Settings
@@ -131,30 +133,40 @@ backup, like a dimension you left out, stays as it is now.
 
 ## From the web
 
-If you use [Celine](https://celine.hinata.es), its private panel can manage the backups too.
+Type `/backup web` and open the link. There is nothing to install or sign up for, and no port to open.
 
-![The backups in the panel of Celine: how often, how many, which dimensions, where they are kept, and the list](docs/panel.png)
+![The page of the backups: how often, how many, which dimensions, where they are kept, and the list](docs/panel.png)
 
 <sub>Everything in this picture is made up.</sub>
 
-They are two separate mods, and each works without the other. Celine-backup connects by itself with the file that
-Celine already uses, `config/celine-panel.json`:
+- Each link works once, for 10 minutes, and keeps that browser in for 7 days. It only opens the backups of your server.
+- **It is off until you use the command.** From then on your server tells `celine.hinata.es` the list of its backups, their
+  notes, the settings and the path of the folder. The backups themselves never leave your machine.
+- Whoever is in can do what `/backup` does, also delete a backup or go back to one, and nothing else.
+- `/backup web off` stops it and forgets the key. The key is in `config/celine-backup-web.json`: do not share that file, nor
+  copy it to another server.
+
+### With your own Celine
+
+If you run [Celine](https://github.com/pablitosm/Celine) yourself, the backups are also in its panel. They are two
+separate mods, and each works without the other. Celine-backup connects by itself with the file that Celine already
+uses, `config/celine-panel.json`:
 
 ```json
 {"address": "127.0.0.1:8092", "key": "<what is in server.key, in the data folder of Celine>"}
 ```
 
-Without that file it connects to nothing. Through this mod, the web can only use `/backup`.
+Without that file, and without `/backup web`, it connects to nothing. Through this mod, the web can only use `/backup`.
 
 ## Build it
 
 ```sh
 # a Fabric server that has been started once, and the bin folder of a JDK 25
-sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.3.jar
+sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.4.jar
 
 # the whole thing in a real server. It DELETES the world of that folder: never use it with yours
-node test/server.mjs <test server folder> <java> out/celine-backup-0.1.3.jar
-node test/bar.mjs <test server folder> <java> out/celine-backup-0.1.3.jar
+node test/server.mjs <test server folder> <java> out/celine-backup-0.1.4.jar
+node test/bar.mjs <test server folder> <java> out/celine-backup-0.1.4.jar
 ```
 
 It is plain Java with two small mixins and no dependencies. To add a language, copy a file of `res/celine-backup/words`

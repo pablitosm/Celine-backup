@@ -65,5 +65,12 @@
   "Progress bar: {0}.": "Barre de progression : {0}.",
   "everyone": "tout le monde",
   "operators": "opérateurs",
-  "nobody": "personne"
+  "nobody": "personne",
+  "The web is off": "Le web est désactivé",
+  "The web is already off": "Le web était déjà désactivé",
+  "it is full, try again later": "il est complet, réessayez plus tard",
+  "Open this to see your backups. It works once, for 10 minutes:": "Ouvrez ceci pour voir vos sauvegardes. Il ne marche qu'une fois, pendant 10 minutes :",
+  "Open your backups": "Ouvrir vos sauvegardes",
+  "The web does not answer: {0}": "Le web ne répond pas : {0}",
+  "From now on this server tells {0} which backups it has, but never sends them. To stop it, /backup web off": "Désormais, ce serveur indique à {0} quelles sauvegardes il a, mais ne les envoie jamais. Pour arrêter, /backup web off"
 }

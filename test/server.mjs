@@ -1,6 +1,7 @@
 // Tries the mod on a real Fabric server: copies, commands, the clock and going back to a copy.
 //   node test/server.mjs <server folder> <java> <jar of the mod>
 // The folder is only for tests: its world is deleted. It needs eula.txt and a server.properties.
+import http from "node:http";
 import net from "node:net";
 import {createHmac} from "node:crypto";
 import {spawn, spawnSync} from "node:child_process";
@@ -29,6 +30,22 @@ const listener = net.createServer(s => {
   });
 }).listen(0, "127.0.0.1");
 await new Promise(r => listener.on("listening", r));
+
+// And another one for everybody, which the mod asks.
+let told, orders = [], key, forgets = 0, links = 0;
+const everybody = http.createServer((q, a) => {
+  let body = "";
+  q.on("data", d => body += d);
+  q.on("end", () => {
+    key = q.headers.authorization;
+    if (q.url === "/backups/mod/link") { links++; return a.end(JSON.stringify({link: "ef".repeat(32)})); }
+    if (body) told = JSON.parse(body);
+    else if (forgets) { forgets--; told = null; }
+    if (!told) { a.statusCode = 409; return a.end(); }
+    a.end(JSON.stringify({commands: orders.splice(0), wait: 1}));
+  });
+}).listen(0, "127.0.0.1");
+await new Promise(r => everybody.on("listening", r));
 
 let server, log;
 /** Waits until something is written in the console, from a point on. */
@@ -66,6 +83,29 @@ try {
   await hears("They are kept in"); // the first step of the game
   is("minecraft:overworld,minecraft:the_end,minecraft:the_nether", Object.keys(settings().dimensions).join(), "the file is made with the dimensions");
   is(true, await type("backup", "A backup every 60 minutes if somebody plays"), "/backup says how it is");
+  // The web for everybody: off until it is asked for.
+  const file = `${dir}/config/celine-backup-web.json`, page = `http://127.0.0.1:${everybody.address().port}/backups`;
+  is(true, await type("backup web off", "already off"), "the public web is off");
+  is(false, existsSync(file) || !!key, "and has asked for nothing");
+  writeFileSync(file, JSON.stringify({address: "http://example.com/backups", key: "ab".repeat(32)}));
+  is(true, await type("backup web", "must start with https"), "its key only travels encrypted");
+  writeFileSync(file, JSON.stringify({address: page, key: "ab".repeat(32)}));
+  is(true, await type("backup web", `${page}#entrar=${"ef".repeat(32)}`), "/backup web gives a link");
+  is("Bearer " + "ab".repeat(32), key, "with the key of the server");
+  is("minecraft:overworld", told && Object.keys(told.settings.dimensions)[0], "and the web knows how the copies are");
+  let here = log.length;
+  orders = ["backup set keep 7", "stop"];
+  is(true, await hears("From the web: backup set keep 7", here, 10), "it hears what is pressed there");
+  await sleep(2500);
+  is("7 false", `${told.settings.keep} ${log.slice(here).includes("Stopping")}`, "but only /backup");
+  forgets = 1;
+  await sleep(4000);
+  is(7, told?.settings.keep, "it says everything again to a web that forgot");
+  is(true, await type("backup web off", "The web is off"), "it can be turned off");
+  await sleep(1500);
+  key = null;
+  await sleep(2500);
+  is(true, key === null && !existsSync(file) && links === 1, "and asks no more");
   is(true, await type("backup set interval 2", "must be 0 or between"), "an interval that is too short");
   is(60, settings().intervalMinutes, "it does not change");
   is(true, await type("backup set dimension false the_nether", "Left out: minecraft:the_nether"), "a dimension is left out");

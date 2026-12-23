@@ -10,6 +10,8 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.io.IOException;
+import java.net.URI;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -51,6 +53,13 @@ public final class BackupCommand {
             .then(owners("restore").then(copy().executes(c -> {
                 String wrong = CelineBackup.restore(StringArgument.getString(c, "copy"), c.getSource());
                 return wrong == null ? say(c, CelineBackup.again() ? tr("Opening the backup. The server will restart when it is ready") : tr("Opening the backup. The server will close when it is ready")) : wrong(c, wrong);
+            })))
+            .then(owners("web").executes(BackupCommand::web).then(literal("off").executes(c -> {
+                try {
+                    return CelineBackup.webOff() ? say(c, tr("The web is off")) : wrong(c, tr("The web is already off"));
+                } catch (IOException e) {
+                    return wrong(c, tr("Wrong: {0}", e.getMessage()));
+                }
             })))
             .then(owners("reload").executes(c -> {
                 String wrong = CelineBackup.reload();
@@ -159,6 +168,16 @@ public final class BackupCommand {
         });
         if (all.size() > SHOWN) out.append("\n" + tr("and {0} older", all.size() - SHOWN));
         c.getSource().sendSuccess(() -> out, false);
+        return 1;
+    }
+
+    private static int web(CommandContext<CommandSourceStack> c) {
+        CommandSourceStack who = c.getSource();
+        CelineBackup.web(link -> who.sendSuccess(() -> who.getEntity() == null
+                ? Component.literal(tr("Open this to see your backups. It works once, for 10 minutes:") + "\n" + link)
+                : Component.literal("[" + tr("Open your backups") + "]").withStyle(s -> s.withColor(ChatFormatting.GREEN).withUnderlined(true).withClickEvent(new ClickEvent.OpenUrl(URI.create(link)))), false),
+            wrong -> who.sendFailure(Component.literal(tr("The web does not answer: {0}", wrong))),
+            address -> say(c, tr("From now on this server tells {0} which backups it has, but never sends them. To stop it, /backup web off", address)));
         return 1;
     }
 

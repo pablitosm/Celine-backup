@@ -65,5 +65,12 @@
   "Progress bar: {0}.": "Fortschrittsbalken: {0}.",
   "everyone": "alle Spieler",
   "operators": "Operatoren",
-  "nobody": "niemand"
+  "nobody": "niemand",
+  "The web is off": "Die Webseite ist aus",
+  "The web is already off": "Die Webseite war schon aus",
+  "it is full, try again later": "sie ist voll, versuche es später noch einmal",
+  "Open this to see your backups. It works once, for 10 minutes:": "Öffne das, um deine Backups zu sehen. Es funktioniert einmal, 10 Minuten lang:",
+  "Open your backups": "Deine Backups öffnen",
+  "The web does not answer: {0}": "Die Webseite antwortet nicht: {0}",
+  "From now on this server tells {0} which backups it has, but never sends them. To stop it, /backup web off": "Ab jetzt teilt dieser Server {0} mit, welche Backups er hat, sendet sie aber nie. Zum Beenden /backup web off"
 }

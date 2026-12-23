@@ -38,7 +38,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     static final long GOODBYE = Math.max(3_000, MINUTE / 2);
     private static final int MOST_IN_THE_WEB = 200;
     private static final Path GAME = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
-    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("celine-backup.json"), SWAP = FILE.resolveSibling("celine-backup.restore.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("celine-backup.json"), SWAP = FILE.resolveSibling("celine-backup.restore.json"), PUBLIC = FILE.resolveSibling("celine-backup-web.json");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private static final List<String> COMMAND = Again.command();
@@ -131,6 +131,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         CLOCK.scheduleWithFixedDelay(CelineBackup::check, CHECK, CHECK, TimeUnit.MILLISECONDS);
         CLOCK.scheduleWithFixedDelay(CelineBackup::refresh, 60, 60, TimeUnit.SECONDS);
         Web.start(FILE.resolveSibling("celine-panel.json"), CelineBackup::state, CelineBackup::type);
+        PublicWeb.start(PUBLIC, CelineBackup::state, CelineBackup::type);
         Settings s = settings;
         LOG.info("[Celine-backup] {}. They are kept in {}", s.intervalMinutes == 0 ? "Backups only when asked, with /backup start" : "A backup every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""), folder());
     }
@@ -399,6 +400,19 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command);
         });
     }
+
+    /** A link to the page of the copies, for whoever asks. It arrives later. */
+    static void web(Consumer<String> link, Consumer<String> wrong, Consumer<String> first) {
+        try {
+            String address = PublicWeb.link(PUBLIC, CelineBackup::state, CelineBackup::type, l -> server.execute(() -> link.accept(l)), w -> server.execute(() -> wrong.accept(w)));
+            if (address != null) first.accept(address);
+        } catch (Exception e) {
+            wrong.accept(e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    /** False if it was already off. */
+    static boolean webOff() throws IOException { return PublicWeb.off(PUBLIC); }
 
     /** False if there was nothing to cancel. */
     static boolean cancel() {
