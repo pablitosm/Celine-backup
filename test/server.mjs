@@ -107,6 +107,10 @@ try {
   writeFileSync(`${dir}/taken/.celine-backup`, process.cwd());
   is(true, await type("backup set folder taken", "is of another server"), "not the one of another server");
   is(true, await type("backup set folder backups", "The backups are kept in"), "back to the first");
+  is(true, await type("backup set language es", "Una copia cada 60 minutos"), "it speaks Spanish");
+  is(true, await type("backup delete nothing", "No hay ninguna copia que se llame nothing"), "also when something is wrong");
+  is("es", settings().language, "it is written");
+  is(true, await type("backup set language en", "A backup every 60"), "and English again");
   await type("backup list", first);
   writeFileSync(`${dir}/backups/2020-01-01_000000_auto.zip.part`, "half");
   server.stdin.write("stop\n");

@@ -22,13 +22,14 @@ servers. It works while people play, and going back to a backup is a single comm
 - **Copies what you want**: leave out a dimension, or the files another mod can make again.
 - **Checks every file** when going back, and never shows a backup that was cut halfway as a good one.
 - **Never throws your world away**: when you go back, the one you had stays next to it.
+- **Speaks your language**: English, Spanish, Portuguese, French or German.
 
 ## Install
 
 You need a Fabric server for Minecraft 26.4.1 and Java 25. You do not need Fabric API. There is no download yet:
 [build it](#build-it) first.
 
-1. Put `celine-backup-0.1.1.jar` in the `mods` folder and restart the server.
+1. Put `celine-backup-0.1.2.jar` in the `mods` folder and restart the server.
 2. Choose where to keep the backups, better on another disk:
 
    ```
@@ -62,6 +63,7 @@ These need the highest operator level (4):
 | `/backup set keep <n>`, `days <n>`, `gb <n>` | How many automatic ones stay, for how long, and how much room they take. With 0, no limit |
 | `/backup set dimension <true\|false> <dimension>` | Copy a dimension or leave it out |
 | `/backup set onlyifplayed <true\|false>` | Skip the backup if nobody has played |
+| `/backup set language <en\|es\|pt\|fr\|de>` | What the mod speaks. English unless you change it |
 | `/backup set minfree <GB>` | How much of the disk is always left free |
 | `/backup reload` | Read the settings file again |
 
@@ -71,6 +73,7 @@ The commands write in `config/celine-backup.json`, and you can edit it too:
 
 ```json
 {
+  "language": "en",
   "intervalMinutes": 60,
   "onlyIfPlayed": true,
   "keep": 10,
@@ -91,6 +94,7 @@ The commands write in `config/celine-backup.json`, and you can edit it too:
 
 | | |
 |---|---|
+| `language` | `en`, `es`, `pt`, `fr` or `de` |
 | `intervalMinutes` | 0, or from 5 to 43200 (30 days) |
 | `folder` | A full path, or one inside the server's folder. On Windows, write it with `/`. Each server needs its own |
 | `exclude` | Files and folders of the world to leave out, such as `["data/map"]` |
@@ -142,13 +146,14 @@ Without that file it connects to nothing. Through this mod, the web can only use
 
 ```sh
 # a Fabric server that has been started once, and the bin folder of a JDK 25
-sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.1.jar
+sh build.sh <server folder> <jdk bin folder>      # out/celine-backup-0.1.2.jar
 
 # the whole thing in a real server. It DELETES the world of that folder: never use it with yours
-node test/server.mjs <test server folder> <java> out/celine-backup-0.1.1.jar
+node test/server.mjs <test server folder> <java> out/celine-backup-0.1.2.jar
 ```
 
-It is plain Java with two small mixins and no dependencies.
+It is plain Java with two small mixins and no dependencies. To add a language, copy a file of `res/celine-backup/words`
+and put its code in `Words.java`: the build tells you if a text is missing.
 
 ---
 

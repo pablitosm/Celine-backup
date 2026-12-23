@@ -1,5 +1,7 @@
 package es.hinata.celine.backup;
 
+import static es.hinata.celine.backup.Words.tr;
+
 import com.google.gson.Gson;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -130,11 +132,11 @@ final class Copies {
                 throw e;
             }
         });
-        if (items.stream().noneMatch(i -> i.name().equals("level.dat"))) throw new IOException("there is no level.dat in " + world);
+        if (items.stream().noneMatch(i -> i.name().equals("level.dat"))) throw new IOException(tr("there is no level.dat in {0}", world));
         long total = items.stream().mapToLong(Item::size).sum(), done = 0;
         Files.createDirectories(zip.getParent());
         room(zip.getParent(), total, spare);
-        if (Files.exists(zip)) throw new IOException(zip.getFileName() + " already exists");
+        if (Files.exists(zip)) throw new IOException(tr("{0} already exists", zip.getFileName()));
         Path draft = zip.resolveSibling(zip.getFileName() + ".part");
         try {
             int entries = 1;
@@ -154,7 +156,7 @@ final class Copies {
                 file.force(true);
             }
             try (ZipFile made = new ZipFile(draft.toFile())) {
-                if (made.size() != entries) throw new IOException("the backup has " + made.size() + " files instead of " + entries);
+                if (made.size() != entries) throw new IOException(tr("the backup has {0} files instead of {1}", made.size(), entries));
             }
             Files.move(draft, zip);
         } finally {
@@ -181,7 +183,7 @@ final class Copies {
                     out.closeEntry();
                     return true;
                 }
-                if (tries >= TRIES) throw new IOException(item.name() + " does not stop changing");
+                if (tries >= TRIES) throw new IOException(tr("{0} does not stop changing", item.name()));
             } catch (NoSuchFileException e) {
                 if (item.name().equals("level.dat") && tries < TRIES) { nap(); continue; } // it is being replaced
                 return false;
@@ -228,7 +230,7 @@ final class Copies {
 
     private static void room(Path folder, long needed, long spare) throws IOException {
         long free = Files.getFileStore(folder).getUsableSpace();
-        if (free < needed + spare) throw new IOException("not enough space in " + folder + ": it may need " + size(needed) + ", leaving " + size(spare) + " free, and there are " + size(free));
+        if (free < needed + spare) throw new IOException(tr("not enough space in {0}: it may need {1}, leaving {2} free, and there are {3}", folder, size(needed), size(spare), size(free)));
     }
 
     static String size(long bytes) {
@@ -239,14 +241,14 @@ final class Copies {
     static About open(Path zip, Path folder, long spare, Progress progress) throws IOException {
         try (ZipFile in = new ZipFile(zip.toFile())) {
             ZipEntry about = in.getEntry(ABOUT);
-            if (about == null || in.getEntry(INSIDE + "level.dat") == null) throw new IOException(zip.getFileName() + " is not a backup of a world");
+            if (about == null || in.getEntry(INSIDE + "level.dat") == null) throw new IOException(tr("{0} is not a backup of a world", zip.getFileName()));
             About said;
             try (InputStream text = in.getInputStream(about)) {
                 said = GSON.fromJson(new String(text.readAllBytes(), StandardCharsets.UTF_8), About.class);
             } catch (RuntimeException e) {
-                throw new IOException(ABOUT + " is damaged", e);
+                throw new IOException(tr("{0} is damaged", ABOUT), e);
             }
-            if (said == null || said.format() != 1 || said.skipped() == null) throw new IOException("the backup is from a newer version of Celine-backup");
+            if (said == null || said.format() != 1 || said.skipped() == null) throw new IOException(tr("the backup is from a newer version of Celine-backup"));
             for (String skipped : said.skipped()) inside(folder, skipped);
             List<? extends ZipEntry> entries = in.stream().filter(e -> !e.isDirectory() && e.getName().startsWith(INSIDE)).toList();
             long total = entries.stream().mapToLong(ZipEntry::getSize).sum(), done = 0;
@@ -259,7 +261,7 @@ final class Copies {
                 try (InputStream from = new CheckedInputStream(new BufferedInputStream(in.getInputStream(entry), BLOCK), sum); OutputStream out = Files.newOutputStream(to, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
                     pour(from, out, done, total, progress);
                 }
-                if (sum.getValue() != entry.getCrc()) throw new IOException(entry.getName() + " is damaged");
+                if (sum.getValue() != entry.getCrc()) throw new IOException(tr("{0} is damaged", entry.getName()));
                 Files.setLastModifiedTime(to, entry.getLastModifiedTime());
                 done += entry.getSize();
             }
@@ -269,7 +271,7 @@ final class Copies {
 
     private static Path inside(Path folder, String name) throws IOException {
         Path to = folder.resolve(name).normalize();
-        if (!to.startsWith(folder.normalize()) || to.equals(folder.normalize())) throw new IOException("the backup has a file outside of the world: " + name);
+        if (!to.startsWith(folder.normalize()) || to.equals(folder.normalize())) throw new IOException(tr("the backup has a file outside of the world: {0}", name));
         return to;
     }
 

@@ -32,7 +32,7 @@ final class CopiesTest {
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("celine-backup-test");
         try {
-            again(); names(); limits(); settings(dir); copies(dir); damaged(dir); swaps(dir); busy(dir); folders(dir);
+            again(); names(); limits(); settings(dir); copies(dir); damaged(dir); swaps(dir); busy(dir); folders(dir); words(Path.of(args[0]));
         } finally {
             Copies.deleteFolder(dir);
         }
@@ -85,7 +85,7 @@ final class CopiesTest {
         s.keep = 4;
         s.save(file);
         is("30 4", Settings.read(file).intervalMinutes + " " + Settings.read(file).keep, "saved");
-        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"minFreeGB\": -1}", "{\"exclude\": [\"../x\"]}", "{\"exclude\": [\"C:/x\"]}", "{\"exclude\": [\"/x\"]}", "{\"exclude\": [\"level.dat\"]}", "{\"exclude\": [\"\"]}", "{\"keep\": \"many\"}")) {
+        for (String bad : List.of("{", "", "{\"intervalMinutes\": 1}", "{\"keep\": -1}", "{\"compression\": 12}", "{\"folder\": \"\"}", "{\"minFreeGB\": -1}", "{\"language\": \"xx\"}", "{\"language\": null}", "{\"exclude\": [\"../x\"]}", "{\"exclude\": [\"C:/x\"]}", "{\"exclude\": [\"/x\"]}", "{\"exclude\": [\"level.dat\"]}", "{\"exclude\": [\"\"]}", "{\"keep\": \"many\"}")) {
             put(file, bad);
             fails(() -> Settings.read(file), "settings " + bad);
         }
@@ -141,6 +141,31 @@ final class CopiesTest {
         }
         fails(() -> Copies.open(evil, dir.resolve("damaged/out2"), 0, (a, b) -> {}), "a file outside");
         is("nothing", get(dir.resolve("escaped")) + get(dir.resolve("damaged/escaped")).replace("nothing", ""), "nothing is written outside");
+    }
+
+    /** Every text of the code is in every language, with the same gaps. */
+    private static void words(Path src) throws Exception {
+        java.util.Set<String> used = new java.util.TreeSet<>();
+        try (var files = Files.walk(src)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                java.util.regex.Pattern.compile("\\btr\\(\"([^\"]*)\"").matcher(Files.readString(file)).results().forEach(m -> used.add(m.group(1)));
+            }
+        }
+        is(true, used.size() > 50, "the texts are found");
+        for (String language : Words.LANGUAGES) {
+            if (language.equals("en")) continue;
+            java.util.Map<String, String> words = Words.read(language);
+            is(used.toString(), new java.util.TreeSet<>(words.keySet()).toString(), "the texts of " + language);
+            words.forEach((text, said) -> is(gaps(text), gaps(said), language + ": " + text));
+        }
+        Words.use("es");
+        is("Borrada {0} y {1}", Words.tr("Deleted {0}", "{0} y {1}"), "what is filled in is not filled again");
+        Words.use("en");
+        is("Deleted x", Words.tr("Deleted {0}", "x"), "English");
+    }
+
+    private static String gaps(String text) {
+        return java.util.regex.Pattern.compile("\\{\\d}").matcher(text).results().map(java.util.regex.MatchResult::group).sorted().toList().toString();
     }
 
     private static void folders(Path dir) throws Exception {

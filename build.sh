@@ -12,6 +12,6 @@ classpath=$(find "$server/libraries" "$server/versions" -name '*.jar' | while re
 printf -- '-proc:none\n-Xlint:all,-classfile,-processing,-path,-serial\n-encoding UTF-8\n-cp "%s"\n' "$classpath" > "$out/options"
 "${bin}javac" "@$(path "$out/options")" -d "$(path "$out/classes")" $(find "$here/src" -name '*.java' | while read -r f; do path "$f"; done)
 "${bin}javac" "@$(path "$out/options")" -cp "$(path "$out/classes")$sep$classpath" -d "$(path "$out/test")" "$(path "$here/test/CopiesTest.java")"
-"${bin}java" -cp "$(path "$out/classes")$sep$(path "$out/test")$sep$classpath" es.hinata.celine.backup.CopiesTest
+"${bin}java" -cp "$(path "$out/classes")$sep$(path "$out/test")$sep$(path "$here/res")$sep$classpath" es.hinata.celine.backup.CopiesTest "$(path "$here/src")"
 "${bin}jar" --create --file "$(path "$out/celine-backup-$version.jar")" -C "$(path "$out/classes")" . -C "$(path "$here/res")" .
 echo "$out/celine-backup-$version.jar"

@@ -1,5 +1,6 @@
 package es.hinata.celine.backup;
 
+import static es.hinata.celine.backup.Words.tr;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
@@ -42,21 +43,21 @@ public final class BackupCommand {
             .executes(BackupCommand::status)
             .then(literal("start").executes(c -> start(c, null)).then(argument("note", StringArgument.greedyString()).executes(c -> start(c, StringArgument.getString(c, "note")))))
             .then(literal("list").executes(BackupCommand::list))
-            .then(literal("cancel").executes(c -> CelineBackup.cancel() ? say(c, "Cancelling") : wrong(c, "There is nothing to cancel")))
+            .then(literal("cancel").executes(c -> CelineBackup.cancel() ? say(c, tr("Cancelling")) : wrong(c, tr("There is nothing to cancel"))))
             .then(owners("delete").then(copy().executes(c -> {
                 String wrong = CelineBackup.delete(StringArgument.getString(c, "copy"), c.getSource());
                 return wrong == null ? 1 : wrong(c, wrong);
             })))
             .then(owners("restore").then(copy().executes(c -> {
                 String wrong = CelineBackup.restore(StringArgument.getString(c, "copy"), c.getSource());
-                return wrong == null ? say(c, "Opening the backup. The server will " + (CelineBackup.again() ? "restart" : "close") + " when it is ready") : wrong(c, wrong);
+                return wrong == null ? say(c, CelineBackup.again() ? tr("Opening the backup. The server will restart when it is ready") : tr("Opening the backup. The server will close when it is ready")) : wrong(c, wrong);
             })))
             .then(owners("reload").executes(c -> {
                 String wrong = CelineBackup.reload();
                 CelineBackup.refresh();
                 return wrong == null ? status(c) : wrong(c, wrong);
             }))
-            .then(owners("set")
+            .then(owners("set").then(languages())
                 .then(number("interval", Settings.LONGEST, (s, n) -> s.intervalMinutes = n))
                 .then(number("keep", Settings.MOST, (s, n) -> s.keep = n))
                 .then(number("days", Settings.MOST, (s, n) -> s.maxDays = n))
@@ -74,13 +75,19 @@ public final class BackupCommand {
                     .suggests(SuggestionProviders.serverOnly((server, c, b) -> offer(b, CelineBackup::dimensions))).executes(c -> {
                         boolean yes = BooleanArgument.getBool(c, "yes");
                         String asked = StringArgument.getString(c, "dimension").trim(), id = asked.contains(":") ? asked : "minecraft:" + asked;
-                        if (!CelineBackup.dimensions().contains(id)) return wrong(c, "There is no dimension called " + id);
+                        if (!CelineBackup.dimensions().contains(id)) return wrong(c, tr("There is no dimension called {0}", id));
                         return change(c, s -> s.dimensions.put(id, yes));
                     }))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> owners(String name) {
         return literal(name).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> languages() {
+        LiteralArgumentBuilder<CommandSourceStack> out = literal("language");
+        for (String language : Words.LANGUAGES) out.then(literal(language).executes(c -> change(c, s -> s.language = language)));
+        return out;
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> copy() {
@@ -115,27 +122,27 @@ public final class BackupCommand {
     }
 
     private static int start(CommandContext<CommandSourceStack> c, String note) {
-        return CelineBackup.start(false, note, c.getSource()) ? say(c, "Backing up the world") : wrong(c, "Something else is going on. See /backup");
+        return CelineBackup.start(false, note, c.getSource()) ? say(c, tr("Backing up the world")) : wrong(c, tr("Something else is going on. See /backup"));
     }
 
     private static String describe() {
         Settings s = CelineBackup.settings();
-        String limits = String.join(", ", Stream.of(s.keep > 0 ? s.keep + " backups" : "", s.maxDays > 0 ? s.maxDays + " days" : "", s.maxGB > 0 ? s.maxGB + " GB" : "").filter(t -> !t.isEmpty()).toList());
+        String limits = String.join(", ", Stream.of(s.keep > 0 ? tr("{0} backups", s.keep) : "", s.maxDays > 0 ? tr("{0} days", s.maxDays) : "", s.maxGB > 0 ? s.maxGB + " GB" : "").filter(t -> !t.isEmpty()).toList());
         List<String> out = CelineBackup.dimensions().stream().filter(d -> !s.copies(d)).toList();
-        return (s.intervalMinutes == 0 ? "No automatic backups" : "A backup every " + s.intervalMinutes + " minutes" + (s.onlyIfPlayed ? " if somebody plays" : ""))
-            + ". Automatic ones kept: " + (limits.isEmpty() ? "all" : limits) + ". Left out: " + (out.isEmpty() ? "nothing" : String.join(", ", out)) + ". They are in " + CelineBackup.folder() + ".";
+        String often = s.intervalMinutes == 0 ? tr("No automatic backups") : s.onlyIfPlayed ? tr("A backup every {0} minutes if somebody plays", s.intervalMinutes) : tr("A backup every {0} minutes", s.intervalMinutes);
+        return often + ". " + tr("Automatic ones kept: {0}. Left out: {1}. They are in {2}.", limits.isEmpty() ? tr("all") : limits, out.isEmpty() ? tr("nothing") : String.join(", ", out), CelineBackup.folder());
     }
 
     private static int status(CommandContext<CommandSourceStack> c) {
         CelineBackup.Work w = CelineBackup.work();
         StringBuilder text = new StringBuilder(describe());
         if (w != null) text.append('\n').append(switch (w.kind()) {
-            case "copying" -> "Backing up the world: " + part(w);
-            case "opening" -> "Opening " + w.name() + ": " + part(w);
-            default -> "About to " + (CelineBackup.again() ? "restart" : "close") + " to go back to " + w.name() + ". To stop it, /backup cancel";
+            case "copying" -> tr("Backing up the world") + ": " + part(w);
+            case "opening" -> tr("Opening {0}", w.name()) + ": " + part(w);
+            default -> tr("The server is about to close to go back to {0}. To stop it, /backup cancel", w.name());
         });
-        else if (CelineBackup.next() > 0) text.append("\nThe next one at ").append(TIME.format(Instant.ofEpochMilli(CelineBackup.next()))).append('.');
-        if (CelineBackup.error() != null) text.append("\nWrong: ").append(CelineBackup.error());
+        else if (CelineBackup.next() > 0) text.append('\n').append(tr("The next one at {0}.", TIME.format(Instant.ofEpochMilli(CelineBackup.next()))));
+        if (CelineBackup.error() != null) text.append('\n').append(tr("Wrong: {0}", CelineBackup.error()));
         return say(c, text.toString());
     }
 
@@ -143,15 +150,15 @@ public final class BackupCommand {
 
     private static int list(CommandContext<CommandSourceStack> c) {
         List<Copies.Copy> all = CelineBackup.list();
-        if (all.isEmpty()) return say(c, "There are no backups yet");
+        if (all.isEmpty()) return say(c, tr("There are no backups yet"));
         // A click only writes the command: it still has to be sent.
         boolean chat = c.getSource().getEntity() != null;
-        MutableComponent out = Component.literal("Backups: " + all.size() + ", " + Copies.size(all.stream().mapToLong(Copies.Copy::size).sum()));
+        MutableComponent out = Component.literal(tr("Backups: {0}, {1}", all.size(), Copies.size(all.stream().mapToLong(Copies.Copy::size).sum())));
         all.stream().limit(SHOWN).forEach(x -> {
             out.append("\n" + x.name() + "  " + Copies.size(x.size()));
-            if (chat) out.append(button(" [Restore]", "/backup restore " + x.name(), ChatFormatting.GREEN)).append(button(" [Delete]", "/backup delete " + x.name(), ChatFormatting.RED));
+            if (chat) out.append(button(" [" + tr("Restore") + "]", "/backup restore " + x.name(), ChatFormatting.GREEN)).append(button(" [" + tr("Delete") + "]", "/backup delete " + x.name(), ChatFormatting.RED));
         });
-        if (all.size() > SHOWN) out.append("\nand " + (all.size() - SHOWN) + " older");
+        if (all.size() > SHOWN) out.append("\n" + tr("and {0} older", all.size() - SHOWN));
         c.getSource().sendSuccess(() -> out, false);
         return 1;
     }

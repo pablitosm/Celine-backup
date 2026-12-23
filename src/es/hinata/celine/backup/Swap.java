@@ -1,5 +1,7 @@
 package es.hinata.celine.backup;
 
+import static es.hinata.celine.backup.Words.tr;
+
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,10 +46,10 @@ record Swap(String copy, String world, String fresh, String old, List<String> sk
         Path world = Path.of(this.world), fresh = Path.of(this.fresh), old = Path.of(this.old);
         if (!Files.exists(fresh)) {
             if (Files.exists(old) && Files.exists(world)) return; // it was cut just before the end
-            throw new IOException("the restored world is not in " + fresh);
+            throw new IOException(tr("the restored world is not in {0}", fresh));
         }
         if (Files.exists(world)) {
-            if (Files.exists(old)) throw new IOException(old + " already exists");
+            if (Files.exists(old)) throw new IOException(tr("{0} already exists", old));
             move(world, old);
         }
         for (String folder : skipped) if (Files.exists(old.resolve(folder)) && !Files.exists(fresh.resolve(folder))) move(old.resolve(folder), fresh.resolve(folder));

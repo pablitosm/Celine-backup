@@ -1,5 +1,7 @@
 package es.hinata.celine.backup;
 
+import static es.hinata.celine.backup.Words.tr;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
@@ -68,14 +70,15 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     @Override
     public void onInitializeServer() {
+        // First, to know in which language to speak.
+        reload();
         try {
             Swap done = Swap.run(SWAP);
             if (done != null) LOG.info("[Celine-backup] The world is now the one of {}. The one before is in {}: delete it when you do not need it", done.copy(), done.old());
         } catch (IOException e) {
             LOG.error("[Celine-backup] Could not go back to the backup. The world stays as it was", e);
-            failure = "Could not go back to the backup: " + e.getMessage();
+            failure = tr("Could not go back to the backup") + ": " + e.getMessage();
         }
-        reload();
     }
 
     /** Reads the file again. Returns what is wrong with it, or null. */
@@ -83,6 +86,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
         try {
             boolean missing = !Files.exists(FILE);
             settings = Settings.read(FILE);
+            Words.use(settings.language);
             if (missing) settings.save(FILE);
             broken = null;
         } catch (IOException e) {
@@ -99,6 +103,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             how.accept(s);
             s.save(FILE);
             settings = s;
+            Words.use(s.language);
             broken = null;
             return null;
         } catch (IOException e) {
@@ -151,7 +156,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     static boolean again() { return WINDOWS && settings.startAgain && COMMAND != null && MOD != null; }
     static String error() {
         String other = taken;
-        return broken != null ? broken : other != null ? "the folder of the backups is of another server, " + other + ". Choose another one" : failure;
+        return broken != null ? broken : other != null ? tr("the folder of the backups is of another server, {0}. Choose another one", other) : failure;
     }
     static Path folder() { return GAME.resolve(settings.folder).normalize(); }
 
@@ -202,7 +207,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
     }
 
     private static void outside(Path folder) throws IOException {
-        if (folder.startsWith(world()) || folder.startsWith(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize())) throw new IOException("the backups cannot be inside of the world");
+        if (folder.startsWith(world()) || folder.startsWith(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize())) throw new IOException(tr("the backups cannot be inside of the world"));
     }
 
     /** Changes where the copies are kept, if it is possible to write there. Not on the server's thread: it may be a slow disk. */
@@ -215,14 +220,14 @@ public final class CelineBackup implements DedicatedServerModInitializer {
                 outside(to);
                 Copies.tryOut(to);
                 String other = Copies.claim(to, GAME);
-                if (other != null) throw new IOException("that folder is of another server, " + other);
+                if (other != null) throw new IOException(tr("that folder is of another server, {0}", other));
                 String wrong = change(s -> s.folder = path);
                 if (wrong != null) throw new IOException(wrong);
                 failure = null;
                 refresh();
-                tell(who, "The backups are kept in " + to + (to.equals(before) ? "" : ". Those that were in " + before + " stay there"));
+                tell(who, to.equals(before) ? tr("The backups are kept in {0}", to) : tr("The backups are kept in {0}. Those that were in {1} stay there", to, before));
             } catch (IOException | RuntimeException e) {
-                failed(who, "Could not use " + path, e);
+                failed(who, tr("Could not use {0}", path), e);
             }
         });
     }
@@ -253,14 +258,14 @@ public final class CelineBackup implements DedicatedServerModInitializer {
                     retry = 0;
                     failure = null;
                     refresh();
-                    tell(who, "Backup made: " + zip.getFileName() + ", " + Copies.size(Files.size(zip)) + " in " + (System.currentTimeMillis() - at + 500) / 1000 + " s");
+                    tell(who, tr("Backup made: {0}, {1} in {2} s", zip.getFileName(), Copies.size(Files.size(zip)), (System.currentTimeMillis() - at + 500) / 1000));
                     prune();
                 } catch (CancellationException e) {
                     if (auto) retry = System.currentTimeMillis() + s.intervalMinutes * MINUTE;
-                    tell(who, "The backup was cancelled");
+                    tell(who, tr("The backup was cancelled"));
                 } catch (Exception | OutOfMemoryError e) {
                     retry = System.currentTimeMillis() + 10 * MINUTE;
-                    failed(who, "The backup failed", e);
+                    failed(who, tr("The backup failed"), e);
                 } finally {
                     if (!stopping) server.execute(() -> resume(before));
                 }
@@ -268,7 +273,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             return true;
         } catch (IOException | RuntimeException e) {
             retry = System.currentTimeMillis() + 10 * MINUTE;
-            failed(who, "The backup failed", e);
+            failed(who, tr("The backup failed"), e);
             resume(before);
             return true;
         }
@@ -306,16 +311,16 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     /** Returns what is wrong, or null. */
     static String delete(String name, CommandSourceStack who) {
-        if (!exists(name)) return "There is no backup called " + name;
+        if (!exists(name)) return tr("There is no backup called {0}", name);
         Work now = work;
-        if (now != null && now.name().equals(name)) return "That backup is being used";
+        if (now != null && now.name().equals(name)) return tr("That backup is being used");
         CLOCK.execute(() -> {
             try {
                 Files.deleteIfExists(folder().resolve(name));
                 refresh();
-                tell(who, "Deleted " + name);
+                tell(who, tr("Deleted {0}", name));
             } catch (IOException e) {
-                failed(who, "Could not delete " + name, e);
+                failed(who, tr("Could not delete {0}", name), e);
             }
         });
         return null;
@@ -323,8 +328,8 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     /** Prepares everything with the server running, and stops it. The world changes when it starts again. */
     static String restore(String name, CommandSourceStack who) {
-        if (!exists(name)) return "There is no backup called " + name;
-        if (stopping || !BUSY.compareAndSet(false, true)) return "Something else is going on. See /backup";
+        if (!exists(name)) return tr("There is no backup called {0}", name);
+        if (stopping || !BUSY.compareAndSet(false, true)) return tr("Something else is going on. See /backup");
         cancelled = false;
         work = new Work("opening", name, 0, 0);
         Path zip = folder().resolve(name);
@@ -339,7 +344,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
                 List<String> plan = again() ? Again.plan(MOD, COMMAND) : null;
                 long leave = System.currentTimeMillis() + GOODBYE;
                 work = new Work("leaving", name, leave, 0);
-                String text = "The server " + (plan != null ? "restarts" : "closes") + " in " + GOODBYE / 1000 + " seconds to go back to the backup " + name;
+                String text = plan != null ? tr("The server restarts in {0} seconds to go back to the backup {1}", GOODBYE / 1000, name) : tr("The server closes in {0} seconds to go back to the backup {1}", GOODBYE / 1000, name);
                 LOG.info("[Celine-backup] {}. To stop it, /backup cancel", text);
                 server.execute(() -> server.getPlayerList().broadcastSystemMessage(Component.literal(text), false));
                 while (System.currentTimeMillis() < leave) {
@@ -351,8 +356,8 @@ public final class CelineBackup implements DedicatedServerModInitializer {
                 server.execute(() -> leave(swap, plan));
             } catch (Exception e) {
                 try { if (fresh != null) Copies.deleteFolder(fresh); } catch (IOException left) { LOG.warn("[Celine-backup] Could not delete {}", fresh, left); }
-                if (e instanceof CancellationException || e instanceof InterruptedException) tell(who, "The world stays as it is");
-                else failed(who, "Could not open the backup", e);
+                if (e instanceof CancellationException || e instanceof InterruptedException) tell(who, tr("The world stays as it is"));
+                else failed(who, tr("Could not open the backup"), e);
                 work = null;
                 BUSY.set(false);
             }
@@ -362,7 +367,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
 
     private static void leave(Swap swap, List<String> plan) {
         try {
-            if (cancelled) throw new IOException("it was cancelled");
+            if (cancelled) throw new IOException(tr("it was cancelled"));
             swap.order(SWAP);
             if (plan != null) {
                 // At the very end: if closing goes wrong, nothing else starts.
@@ -373,7 +378,7 @@ public final class CelineBackup implements DedicatedServerModInitializer {
             } else LOG.info("[Celine-backup] Closing. Start the server again to play in {}", swap.copy());
             server.halt(false);
         } catch (IOException e) {
-            failed(null, "Could not go back to the backup", e);
+            failed(null, tr("Could not go back to the backup"), e);
             work = null;
             BUSY.set(false);
         }

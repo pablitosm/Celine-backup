@@ -1,5 +1,7 @@
 package es.hinata.celine.backup;
 
+import static es.hinata.celine.backup.Words.tr;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
@@ -13,6 +15,8 @@ import java.util.stream.Stream;
 
 /** config/celine-backup.json. A name that is missing there keeps the value it has here. */
 final class Settings {
+    /** What the mod speaks: one of Words.LANGUAGES. */
+    String language = "en";
     /** 0: only when somebody asks. */
     int intervalMinutes = 60;
     /** No automatic copy if nobody has played since the last one. */
@@ -42,9 +46,9 @@ final class Settings {
         try {
             s = GSON.fromJson(Files.readString(file), Settings.class);
         } catch (RuntimeException e) {
-            throw new IOException(file.getFileName() + " is not right: " + e.getMessage(), e);
+            throw new IOException(tr("{0} is not right: {1}", file.getFileName(), e.getMessage()), e);
         }
-        if (s == null) throw new IOException(file.getFileName() + " is empty");
+        if (s == null) throw new IOException(tr("{0} is empty", file.getFileName()));
         if (s.dimensions == null) s.dimensions = new TreeMap<>();
         if (s.exclude == null) s.exclude = new ArrayList<>();
         s.check(file.getFileName().toString());
@@ -52,14 +56,15 @@ final class Settings {
     }
 
     private void check(String file) throws IOException {
-        String wrong = intervalMinutes != 0 && (intervalMinutes < SHORTEST || intervalMinutes > LONGEST) ? "intervalMinutes must be 0 or between " + SHORTEST + " and " + LONGEST
-            : keep < 0 || maxDays < 0 || maxGB < 0 || keep > MOST || maxDays > MOST || maxGB > MOST ? "keep, maxDays and maxGB must be between 0 and " + MOST
-            : minFreeGB < 0 || minFreeGB > MOST ? "minFreeGB must be between 0 and " + MOST
-            : !exclude.stream().allMatch(Settings::fits) ? "exclude must have paths inside of the world, like \"data/map\", and not level.dat"
-            : compression < 0 || compression > 9 ? "compression must be between 0 and 9"
-            : folder == null || folder.isBlank() ? "folder is missing"
+        String wrong = language == null || !Words.LANGUAGES.contains(language) ? tr("language must be one of {0}", String.join(", ", Words.LANGUAGES))
+            : intervalMinutes != 0 && (intervalMinutes < SHORTEST || intervalMinutes > LONGEST) ? tr("{0} must be 0 or between {1} and {2}", "intervalMinutes", SHORTEST, LONGEST)
+            : keep < 0 || maxDays < 0 || maxGB < 0 || keep > MOST || maxDays > MOST || maxGB > MOST ? tr("{0} must be between 0 and {1}", "keep, maxDays, maxGB", MOST)
+            : minFreeGB < 0 || minFreeGB > MOST ? tr("{0} must be between 0 and {1}", "minFreeGB", MOST)
+            : !exclude.stream().allMatch(Settings::fits) ? tr("{0} must have paths inside of the world, like {1}, and not {2}", "exclude", "\"data/map\"", "level.dat")
+            : compression < 0 || compression > 9 ? tr("{0} must be between 0 and {1}", "compression", 9)
+            : folder == null || folder.isBlank() ? tr("{0} is missing", "folder")
             : null;
-        if (wrong != null) throw new IOException(file + " is not right: " + wrong);
+        if (wrong != null) throw new IOException(tr("{0} is not right: {1}", file, wrong));
     }
 
     private static boolean fits(String path) {
